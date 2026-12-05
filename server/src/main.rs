@@ -49,9 +49,10 @@ struct AuthRes {
     user_id: i64,
     pos_x: f32,
     pos_y: f32,
+    distance_walked: f32,
 }
 
-#[derive(Serialize)]
+#[derive(Debug, Serialize)]
 struct ErrRes {
     error: String,
 }
@@ -60,6 +61,8 @@ struct ErrRes {
 struct SaveReq {
     pos_x: f32,
     pos_y: f32,
+    #[serde(default)]
+    distance_walked: f32,
 }
 
 fn api_error(status: StatusCode, message: &str) -> ApiError {
@@ -119,6 +122,21 @@ fn migrate_passwords(conn: &mut Connection) -> Result<(), Box<dyn std::error::Er
     Ok(())
 }
 
+fn migrate_stats(conn: &mut Connection) -> Result<(), Box<dyn std::error::Error>> {
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let has_column = tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM pragma_table_info('player_saves') WHERE name = 'distance_walked')",
+        [],
+        |row| row.get::<_, bool>(0),
+    )?;
+    if !has_column {
+        let stats_sql = include_str!("../../migrations/02_add_stats.sql");
+        tx.execute_batch(stats_sql)?;
+    }
+    tx.commit()?;
+    Ok(())
+}
+
 fn resolve_paths() -> (PathBuf, PathBuf) {
     if Path::new("../public").is_dir() {
         (PathBuf::from("game.db"), PathBuf::from("../public"))
@@ -134,6 +152,7 @@ async fn main() {
     let mut conn = Connection::open(&db_path).expect("Gagal membuka game.db");
     let init_sql = include_str!("../../migrations/01_init.sql");
     conn.execute_batch(init_sql).expect("Gagal menjalankan migrasi SQLite");
+    migrate_stats(&mut conn).expect("Gagal menjalankan migrasi statistik SQLite");
     migrate_passwords(&mut conn).expect("Gagal menjalankan migrasi kata sandi");
 
     let state = Arc::new(AppState {
@@ -211,17 +230,18 @@ fn authenticate(db: &Mutex<Connection>, req: AuthReq) -> Result<AuthRes, ApiErro
         [user_id],
     )
     .map_err(internal_error)?;
-    let (pos_x, pos_y) = conn
+    let (pos_x, pos_y, distance_walked) = conn
         .query_row(
-            "SELECT pos_x, pos_y FROM player_saves WHERE user_id = ?1",
+            "SELECT pos_x, pos_y, distance_walked FROM player_saves WHERE user_id = ?1",
             [user_id],
-            |row| Ok((row.get(0)?, row.get(1)?)),
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
         )
         .map_err(internal_error)?;
     Ok(AuthRes {
         user_id,
         pos_x,
         pos_y,
+        distance_walked,
     })
 }
 
@@ -281,6 +301,13 @@ async fn login_or_register(
     Ok((response_headers, Json(response)))
 }
 
+fn update_player_save(conn: &Connection, user_id: i64, req: &SaveReq) -> rusqlite::Result<usize> {
+    conn.execute(
+        "UPDATE player_saves SET pos_x = ?1, pos_y = ?2, distance_walked = ?3, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?4",
+        params![req.pos_x, req.pos_y, req.distance_walked, user_id],
+    )
+}
+
 async fn save_progress(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
@@ -300,10 +327,7 @@ async fn save_progress(
             })?
     };
     let conn = lock(&state.db)?;
-    let affected = conn.execute(
-        "UPDATE player_saves SET pos_x = ?1, pos_y = ?2, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?3",
-        params![req.pos_x, req.pos_y, user_id],
-    ).map_err(internal_error)?;
+    let affected = update_player_save(&conn, user_id, &req).map_err(internal_error)?;
     if affected == 0 {
         return Err(api_error(
             StatusCode::NOT_FOUND,
@@ -311,4 +335,58 @@ async fn save_progress(
         ));
     }
     Ok("OK")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_stats_migration_idempotent_and_persistence() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        let init_sql = include_str!("../../migrations/01_init.sql");
+        conn.execute_batch(init_sql).unwrap();
+
+        // Idempotensi: dijalankan dua kali tidak boleh error duplicate column name
+        migrate_stats(&mut conn).unwrap();
+        migrate_stats(&mut conn).unwrap();
+
+        let db = Mutex::new(conn);
+        let initial = authenticate(
+            &db,
+            AuthReq {
+                username: "uji-vector".to_string(),
+                password: "Vector-Uji-2026!".to_string(),
+            },
+        )
+        .unwrap();
+        assert!((initial.distance_walked - 0.0).abs() < 1e-4);
+
+        {
+            let locked = db.lock().unwrap();
+            let affected = update_player_save(
+                &locked,
+                initial.user_id,
+                &SaveReq {
+                    pos_x: 64.0,
+                    pos_y: 96.0,
+                    distance_walked: 123.5,
+                },
+            )
+            .unwrap();
+            assert_eq!(affected, 1);
+        }
+
+        let reloaded = authenticate(
+            &db,
+            AuthReq {
+                username: "uji-vector".to_string(),
+                password: "Vector-Uji-2026!".to_string(),
+            },
+        )
+        .unwrap();
+        assert!((reloaded.pos_x - 64.0).abs() < 1e-4);
+        assert!((reloaded.pos_y - 96.0).abs() < 1e-4);
+        assert!((reloaded.distance_walked - 123.5).abs() < 1e-4);
+    }
 }
