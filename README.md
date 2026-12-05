@@ -168,3 +168,10 @@ Unggah hasil pekerjaanmu pada penugasan di **Microsoft Teams** dengan menyertaka
 2. **Berkas `server/game.db`** hasil pengujianmu sendiri di dalam paket pengumpulan (berisi minimal satu akun dengan nama atau NIM-mu, serta kolom baru hasil migrasi SQLite). *(Catatan: apabila kamu juga meng-commit ke Git pribadi, file `.db` ada di `.gitignore`, sehingga perlu ditambahkan eksplisit dengan `git add -f server/game.db`.)*
 3. **Penjelasan singkat (3-5 kalimat)** di bagian bawah `README.md` (dan pada Isian 5.1 di Jobsheet) mengenai **modifikasi vektor** yang kamu buat.
 4. **Berkas [`docs/JOBSHEET_BAB3_VECTOR_VALLEY.docx`](docs/JOBSHEET_BAB3_VECTOR_VALLEY.docx)** yang telah diisi lengkap (potongan kode, tangkapan layar yang menunjukkan terminal, peramban, dan isi `game.db`, serta jawaban analisis).
+
+---
+
+## 8. Penjelasan Modifikasi Vektor (Opsi 1 - Zona Arus Sungai / Wind Zone)
+
+Modifikasi yang diimplementasikan adalah **Zona Arus Sungai (`tile = 3`)** pada area bagian bawah peta `MAP` lengkap dengan indikator panah arah aliran di kanvas dan status informasi pada HUD. Fitur ini menerapkan konsep **penjumlahan vektor di ruang Euclidean $\mathbb{R}^2$ (Bab 3.1)**, di mana kecepatan akhir pemain dihitung sebagai resultan vektor kecepatan input ternormalisasi $\mathbf{u} = 1.5\,\hat{\mathbf{d}}$ dan vektor dorong arus konstan $\mathbf{w} = (0.75, 0.0)$ melalui operasi `Vec2::add` sehingga $\mathbf{v} = \mathbf{u} + \mathbf{w}$ setiap frame. Hasil pengujian menunjukkan bahwa saat tombol dilepas di atas zona arus, pemain tetap hanyut ke kanan sebesar $0.75$ piksel/frame, dipercepat menjadi $2.25$ piksel/frame saat bergerak searah arus, serta melambat menjadi $-0.75$ piksel/frame saat melawan arus. Ketika pemain menyeberang secara vertikal, lintasannya otomatis berbelok serong sesuai aturan jajaran genjang penjumlahan vektor, dan seluruh jarak perpindahan aktual tersebut tercatat ke kolom `distance_walked` di SQLite menggunakan norma Euclidean `Vec2::norm`.
+
