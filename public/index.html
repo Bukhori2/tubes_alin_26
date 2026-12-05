@@ -159,16 +159,10 @@
             const posText = `(${engine.get_pos_x().toFixed(1)}, ${engine.get_pos_y().toFixed(1)})`;
             const distText = `${engine.get_distance_walked().toFixed(1)} px`;
             statusEl.textContent = `ID pengguna: ${userId} | Posisi: ${posText} | Jarak: ${distText}`;
-            if (engine.is_spotted()) {
-              hudEl.style.color = '#f7768e';
-              hudEl.textContent = '⚠️ TERDETEKSI OLEH TRAINER! (Bab 3.2, hasil kali titik)';
-            } else if (engine.is_in_wind_zone()) {
-              hudEl.style.color = '#7dcfff';
-              hudEl.textContent = '🌊 ZONA ARUS SUNGAI: v = u + w, w = (0.75, 0.0) (Bab 3.1, penjumlahan vektor)';
-            } else {
-              hudEl.style.color = '#a9b1d6';
-              hudEl.textContent = 'Gerak: WASD/Panah | Lantai es: inersia | Arus sungai: v = u + w | Dinding: proyeksi';
-            }
+            hudEl.style.color = engine.is_spotted() ? '#f7768e' : '#a9b1d6';
+            hudEl.textContent = engine.is_spotted()
+              ? '⚠️ TERDETEKSI OLEH TRAINER PATROLI! (Bab 3.2, dot product & FOV)'
+              : 'WASD/Panah | Puzzle Es: inersia | 2 Trainer Patroli (FOV 50° & 75°) | Garis: vektor arah & kecepatan';
             animId = requestAnimationFrame(loop);
           } catch (err) {
             hudEl.style.color = '#f7768e';
