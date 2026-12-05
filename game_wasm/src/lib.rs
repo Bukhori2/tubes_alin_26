@@ -10,8 +10,9 @@ const BTN_UP: u8 = 1 << 0;
 const BTN_DOWN: u8 = 1 << 1;
 const BTN_LEFT: u8 = 1 << 2;
 const BTN_RIGHT: u8 = 1 << 3;
+const WIND_FORCE: Vec2 = Vec2 { x: 0.75, y: 0.0 };
 
-// 0 = Rumput, 1 = Dinding, 2 = Lantai Es
+// 0 = Rumput, 1 = Dinding, 2 = Lantai Es, 3 = Zona Arus Sungai / Angin
 const MAP: [[u8; 15]; 10] = [
     [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
     [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
@@ -20,8 +21,8 @@ const MAP: [[u8; 15]; 10] = [
     [1, 0, 0, 2, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 1],
     [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
     [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
-    [1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
-    [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+    [1, 0, 0, 1, 1, 0, 3, 3, 3, 3, 3, 0, 0, 0, 1],
+    [1, 0, 0, 0, 0, 0, 3, 3, 3, 3, 3, 0, 0, 0, 1],
     [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
 ];
 
@@ -30,6 +31,7 @@ const MAP: [[u8; 15]; 10] = [
 pub struct SaveState {
     pub pos_x: f32,
     pub pos_y: f32,
+    pub distance_walked: f32,
     pub map_id: String,
 }
 
@@ -41,6 +43,7 @@ pub struct GameEngine {
     trainer_pos: Vec2,
     trainer_dir: Vec2,
     spotted: bool,
+    distance_walked: f32,
     input_mask: u8,
 }
 
@@ -55,6 +58,7 @@ impl GameEngine {
             trainer_pos: Vec2::new(176.0, 96.0),
             trainer_dir: Vec2::new(-1.0, 0.0),
             spotted: false,
+            distance_walked: 0.0,
             input_mask: 0,
         };
         engine.render();
@@ -81,6 +85,20 @@ impl GameEngine {
         self.player_pos.y
     }
 
+    pub fn get_distance_walked(&self) -> f32 {
+        self.distance_walked
+    }
+
+    pub fn set_distance_walked(&mut self, distance: f32) {
+        if distance.is_finite() && distance >= 0.0 {
+            self.distance_walked = distance;
+        }
+    }
+
+    pub fn is_in_wind_zone(&self) -> bool {
+        self.tile_at(self.player_pos.x + 8.0, self.player_pos.y + 8.0) == 3
+    }
+
     pub fn update(&mut self) {
         let mut input = Vec2::new(0.0, 0.0);
         if self.input_mask & BTN_UP != 0 {
@@ -102,6 +120,8 @@ impl GameEngine {
                 let target = input.normalize().scale(1.6);
                 self.player_vel = self.player_vel.add(target.sub(self.player_vel).scale(0.1));
             }
+        } else if tile == 3 {
+            self.player_vel = input.normalize().scale(1.5).add(WIND_FORCE);
         } else {
             self.player_vel = input.normalize().scale(1.5);
         }
@@ -115,6 +135,7 @@ impl GameEngine {
             self.player_vel = self.player_vel.slide_along_wall(Vec2::new(0.0, 1.0));
             next.y = self.player_pos.y;
         }
+        self.distance_walked += next.sub(self.player_pos).norm();
         self.player_pos = next;
 
         self.spotted = trainer_can_see(
@@ -166,9 +187,18 @@ impl GameEngine {
                 let c = match MAP[ty][tx] {
                     1 => [45, 90, 55, 255],
                     2 => [165, 225, 250, 255],
+                    3 => [55, 165, 225, 255],
                     _ => [130, 200, 100, 255],
                 };
-                self.draw_rect(tx as i32 * 16, ty as i32 * 16, 16, 16, c);
+                let (bx, by) = (tx as i32 * 16, ty as i32 * 16);
+                self.draw_rect(bx, by, 16, 16, c);
+                if MAP[ty][tx] == 3 {
+                    let foam = [215, 245, 255, 255];
+                    self.draw_rect(bx + 3, by + 7, 6, 2, foam);
+                    self.draw_rect(bx + 8, by + 5, 2, 2, foam);
+                    self.draw_rect(bx + 10, by + 7, 2, 2, foam);
+                    self.draw_rect(bx + 8, by + 9, 2, 2, foam);
+                }
             }
         }
         let (tx, ty) = (self.trainer_pos.x as i32, self.trainer_pos.y as i32);
@@ -189,5 +219,53 @@ impl GameEngine {
             12,
             [225, 55, 55, 255],
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_distance_walked_tracking() {
+        let mut engine = GameEngine::new(32.0, 112.0);
+        assert!((engine.get_distance_walked() - 0.0).abs() < 1e-4);
+
+        engine.set_distance_walked(10.0);
+        assert!((engine.get_distance_walked() - 10.0).abs() < 1e-4);
+
+        engine.set_input(BTN_RIGHT);
+        engine.update();
+        assert!((engine.get_distance_walked() - 11.5).abs() < 1e-4);
+
+        engine.set_input(0);
+        engine.update();
+        assert!((engine.get_distance_walked() - 11.5).abs() < 1e-4);
+    }
+
+    #[test]
+    fn test_wind_zone_vector_addition() {
+        let grass_engine = GameEngine::new(32.0, 112.0);
+        assert!(!grass_engine.is_in_wind_zone());
+
+        // Tile (7, 7) -> koordinat piksel (112.0, 112.0) berada di Zona Arus Sungai (tile 3)
+        let mut engine = GameEngine::new(112.0, 112.0);
+        assert!(engine.is_in_wind_zone());
+
+        // Tanpa input: pemain terdorong vektor arus konstan w = (0.75, 0.0)
+        engine.set_input(0);
+        engine.update();
+        assert!((engine.get_pos_x() - 112.75).abs() < 1e-4);
+        assert!((engine.get_pos_y() - 112.0).abs() < 1e-4);
+
+        // Melawan arus: v = (-1.5, 0.0) + (0.75, 0.0) = (-0.75, 0.0)
+        engine.set_input(BTN_LEFT);
+        engine.update();
+        assert!((engine.get_pos_x() - 112.0).abs() < 1e-4);
+
+        // Searah arus: v = (1.5, 0.0) + (0.75, 0.0) = (2.25, 0.0)
+        engine.set_input(BTN_RIGHT);
+        engine.update();
+        assert!((engine.get_pos_x() - 114.25).abs() < 1e-4);
     }
 }

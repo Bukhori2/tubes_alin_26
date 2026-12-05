@@ -139,13 +139,14 @@
 
         const wasm = await wasmMod.default();
         engine = new wasmMod.GameEngine(data.pos_x, data.pos_y);
+        engine.set_distance_walked(data.distance_walked ?? 0);
         const userId = data.user_id;
         upassInput.value = '';
         saveMsgEl.textContent = '';
 
         loginBox.style.display = 'none';
         saveBtn.disabled = false;
-        statusEl.textContent = `ID pengguna: ${userId}`;
+        statusEl.textContent = `ID pengguna: ${userId} | Jarak: ${(data.distance_walked ?? 0).toFixed(1)} px`;
 
         const ctx = document.getElementById('gba').getContext('2d');
 
@@ -156,11 +157,18 @@
             const px = new Uint8ClampedArray(wasm.memory.buffer, engine.get_buffer_ptr(), 240 * 160 * 4);
             ctx.putImageData(new ImageData(px, 240, 160), 0, 0);
             const posText = `(${engine.get_pos_x().toFixed(1)}, ${engine.get_pos_y().toFixed(1)})`;
-            statusEl.textContent = `ID pengguna: ${userId} | Posisi: ${posText}`;
-            hudEl.style.color = engine.is_spotted() ? '#f7768e' : '#a9b1d6';
-            hudEl.textContent = engine.is_spotted()
-              ? '⚠️ TERDETEKSI OLEH TRAINER! (Bab 3.2, hasil kali titik)'
-              : 'Gerak: WASD atau tombol panah | Lantai es: inersia | Dinding: proyeksi (Bab 3.3)';
+            const distText = `${engine.get_distance_walked().toFixed(1)} px`;
+            statusEl.textContent = `ID pengguna: ${userId} | Posisi: ${posText} | Jarak: ${distText}`;
+            if (engine.is_spotted()) {
+              hudEl.style.color = '#f7768e';
+              hudEl.textContent = '⚠️ TERDETEKSI OLEH TRAINER! (Bab 3.2, hasil kali titik)';
+            } else if (engine.is_in_wind_zone()) {
+              hudEl.style.color = '#7dcfff';
+              hudEl.textContent = '🌊 ZONA ARUS SUNGAI: v = u + w, w = (0.75, 0.0) (Bab 3.1, penjumlahan vektor)';
+            } else {
+              hudEl.style.color = '#a9b1d6';
+              hudEl.textContent = 'Gerak: WASD/Panah | Lantai es: inersia | Arus sungai: v = u + w | Dinding: proyeksi';
+            }
             animId = requestAnimationFrame(loop);
           } catch (err) {
             hudEl.style.color = '#f7768e';
@@ -190,6 +198,7 @@
           body: JSON.stringify({
             pos_x: engine.get_pos_x(),
             pos_y: engine.get_pos_y(),
+            distance_walked: engine.get_distance_walked(),
           }),
         });
         if (resp.status === 401) {
