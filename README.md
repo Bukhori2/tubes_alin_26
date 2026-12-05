@@ -171,7 +171,25 @@ Unggah hasil pekerjaanmu pada penugasan di **Microsoft Teams** dengan menyertaka
 
 ---
 
-## 8. Penjelasan Modifikasi Vektor (Opsi 2, Opsi 3, dan Opsi 4)
+## 8. Ringkasan Implementasi & Modifikasi Kelompok (`2B / v-resonance`)
+
+**Anggota Kelompok:**
+- Ahmad Bukhori (`251524033`)
+- Muhammad Fawwaz Muzakki (`251524056`)
+
+### Daftar Pembaruan yang Dilakukan
+1. **Fondasi Ruang Vektor Euclidean (`game_wasm/src/linalg.rs`):**
+   - Implementasi lengkap `Vec2::dot`, `Vec2::norm`, `Vec2::normalize` (dengan *guard* `< 1e-6`), `Vec2::project_onto` (dengan *guard* `< 1e-12`), `Vec2::slide_along_wall`, dan `trainer_can_see` (deteksi jarak Euclidean & sudut FOV via *dot product*).
+2. **Migrasi Skema SQLite & Persistensi (`migrations/02_add_stats.sql`, `server/src/main.rs`, `public/index.html`):**
+   - Menambahkan kolom `distance_walked REAL NOT NULL DEFAULT 0.0` pada tabel `player_saves` dengan mekanisme migrasi idempoten (`migrate_stats` memeriksa `pragma_table_info` dalam transaksi `Immediate` agar aman saat server di-restart berulang kali).
+   - Melacak akumulasi jarak perpindahan aktual pemain setiap frame di WASM menggunakan norma Euclidean `Vec2::norm`, menampilkannya secara langsung di topbar browser, serta menyimpannya ke `server/game.db` melalui `/api/save`.
+3. **Modifikasi Gameplay Berbasis Vektor — Opsi 2, Opsi 3, dan Opsi 4 (`game_wasm/src/lib.rs`, `public/index.html`):**
+   - **Opsi 2 (NPC Trainer Patroli):** Dua NPC Trainer bergerak bolak-balik secara dinamis di antara titik $\mathbf{p}_1 \leftrightarrow \mathbf{p}_2$ menggunakan vektor selisih (`Vec2::sub`) dan memperbarui vektor satuan arah hadap (`Vec2::normalize`).
+   - **Opsi 3 (Custom Map & Obstacle):** Perancangan ulang `MAP` ($15 \times 10$) menjadi puzzle labirin lantai es (`tile = 2`) dan dinding rintangan (`tile = 1`) dengan 2 NPC Trainer bersudut pandang berbeda (Trainer 1 horizontal dengan FOV $50^\circ$ dan Trainer 2 vertikal dengan FOV $75^\circ$).
+   - **Opsi 4 (Visualisasi Garis Vektor di Framebuffer):** Implementasi `draw_line` (algoritma garis Bresenham) langsung ke piksel kanvas $240 \times 160$ untuk memvisualisasikan vektor arah hadap Trainer, sinar batas kerucut FOV ($\pm \text{fov}/2$), serta garis vektor kecepatan pemain ($\mathbf{v}$).
+
+### Penjelasan Modifikasi Vektor (Opsi 2, Opsi 3, dan Opsi 4)
 
 Modifikasi yang diimplementasikan menggabungkan **NPC Trainer Patroli (Opsi 2)**, **Custom Map Puzzle Lantai Es & Obstacle (Opsi 3)**, serta **Visualisasi Garis Vektor di Framebuffer (Opsi 4)**. Peta `MAP` dirancang ulang menjadi labirin lantai es (`tile = 2`) dan dinding rintangan (`tile = 1`) yang dijaga oleh dua NPC Trainer berpatroli bolak-balik antar titik $\mathbf{p}_1$ dan $\mathbf{p}_2$ dengan sudut pandang berbeda ($50^\circ$ dan $75^\circ$). Setiap frame, pergerakan patroli menghitung vektor selisih $\mathbf{d} = \mathbf{p}_{\text{target}} - \mathbf{p}_{\text{trainer}}$ menggunakan `Vec2::sub` dan memperbarui arah hadap dinamis `dir` melalui vektor satuan $\hat{\mathbf{d}} = \mathbf{d}/\|\mathbf{d}\|$ (`Vec2::normalize`), sementara rintangan es dan dinding memanfaatkan interpolasi momentum serta proyeksi ortogonal `slide_along_wall`. Selain itu, ditambahkan fungsi `draw_line` (algoritma Bresenham) pada framebuffer untuk menggambar langsung garis vektor arah hadap, kerucut batas FOV hasil rotasi $\pm \text{fov}/2$, serta garis vektor kecepatan pemain $\mathbf{v}$. Hasil pengujian menunjukkan kedua Trainer berbalik arah secara mulus di titik ujung patroli, kerucut pandang berubah merah disertai tanda `!` saat pemain terdeteksi, dan garis kecepatan cyan memvisualisasikan arah luncur pemain secara presisi di lantai es maupun saat menyusuri dinding.
+
 
