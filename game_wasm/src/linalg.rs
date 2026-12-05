@@ -48,13 +48,19 @@ impl Vec2 {
     /// Rumus `proj_a(u) = ((u . a) / (a . a)) * a`
     /// Kembalikan `(0, 0)` jika `a . a` kurang dari `1e-12` untuk menghindari pembagian dengan nol.
     pub fn project_onto(self, _a: Vec2) -> Vec2 {
-        todo!("Implementasikan proyeksi ortogonal")
+        let a_dot_a = _a.dot(_a);
+        if a_dot_a < 1e-12 {
+            Vec2::new(0.0, 0.0)
+        } else {
+            let scale_factor = self.dot(_a) / a_dot_a;
+            _a.scale(scale_factor)
+        }
     }
 
     /// TUGAS 5 (Bab 3.3): Hitung kecepatan luncur dengan mengurangi komponen yang sejajar dengan vektor normal dinding.
     /// Rumus `v_slide = v - proj_normal(v)`
     pub fn slide_along_wall(self, _wall_normal: Vec2) -> Vec2 {
-        todo!("Implementasikan komponen ortogonal terhadap normal dinding")
+        self.sub(self.project_onto(_wall_normal))
     }
 }
 
@@ -69,7 +75,30 @@ pub fn trainer_can_see(
     _fov_degrees: f32,
 ) -> bool {
     let _ = PI; // Gunakan (fov_degrees * 0.5 * PI / 180.0).cos()
-    todo!("Implementasikan deteksi jarak (Norm) dan sudut pandang (Dot Product)")
+    let to_player = _player_pos.sub(_trainer_pos);
+    let dist = to_player.norm();
+
+    // 1. Di luar jangkauan
+    if dist > _range {
+        return false;
+    }
+
+    // Pemain tepat di posisi Trainer: arah tidak terdefinisi, anggap terlihat
+    if dist < 1e-6 {
+        return true;
+    }
+
+    // Trainer tidak punya arah hadap
+    let dir_len = _trainer_dir.norm();
+    if dir_len < 1e-6 {
+        return false;
+    }
+
+    // 2. cos(theta) = (a . b) / (|a| |b|), lalu bandingkan dengan cos(FOV/2)
+    let cos_angle = _trainer_dir.dot(to_player) / (dir_len * dist);
+    let cos_half_fov = (_fov_degrees * 0.5 * PI / 180.0).cos();
+
+    cos_angle >= cos_half_fov
 }
 
 // ==========================================
