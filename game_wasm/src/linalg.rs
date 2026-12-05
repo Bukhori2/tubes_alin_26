@@ -47,19 +47,20 @@ impl Vec2 {
     /// TUGAS 4 (Bab 3.3): Proyeksikan vektor `u` (`self`) secara ortogonal pada vektor `a`.
     /// Rumus `proj_a(u) = ((u . a) / (a . a)) * a`
     /// Kembalikan `(0, 0)` jika `a . a` kurang dari `1e-12` untuk menghindari pembagian dengan nol.
-    pub fn project_onto(self, a: Vec2) -> Vec2 {
-        let denom = a.dot(a);
-        if denom < 1e-12 {
+    pub fn project_onto(self, _a: Vec2) -> Vec2 {
+        let a_dot_a = _a.dot(_a);
+        if a_dot_a < 1e-12 {
             Vec2::new(0.0, 0.0)
         } else {
-            a.scale(self.dot(a) / denom)
+            let scale_factor = self.dot(_a) / a_dot_a;
+            _a.scale(scale_factor)
         }
     }
 
     /// TUGAS 5 (Bab 3.3): Hitung kecepatan luncur dengan mengurangi komponen yang sejajar dengan vektor normal dinding.
     /// Rumus `v_slide = v - proj_normal(v)`
-    pub fn slide_along_wall(self, wall_normal: Vec2) -> Vec2 {
-        self.sub(self.project_onto(wall_normal))
+    pub fn slide_along_wall(self, _wall_normal: Vec2) -> Vec2 {
+        self.sub(self.project_onto(_wall_normal))
     }
 }
 
@@ -67,27 +68,37 @@ impl Vec2 {
 /// Kembalikan `true` jika jarak ke pemain tidak melebihi `range` dan sudut antara arah
 /// hadap Trainer dan arah ke pemain tidak melebihi `fov_degrees / 2`.
 pub fn trainer_can_see(
-    trainer_pos: Vec2,
-    trainer_dir: Vec2,
-    player_pos: Vec2,
-    range: f32,
-    fov_degrees: f32,
+    _trainer_pos: Vec2,
+    _trainer_dir: Vec2,
+    _player_pos: Vec2,
+    _range: f32,
+    _fov_degrees: f32,
 ) -> bool {
-    let to_player = player_pos.sub(trainer_pos);
+    let _ = PI; // Gunakan (fov_degrees * 0.5 * PI / 180.0).cos()
+    let to_player = _player_pos.sub(_trainer_pos);
     let dist = to_player.norm();
-    if dist > range {
+
+    // 1. Di luar jangkauan
+    if dist > _range {
         return false;
     }
+
+    // Pemain tepat di posisi Trainer: arah tidak terdefinisi, anggap terlihat
     if dist < 1e-6 {
         return true;
     }
-    let dir_unit = trainer_dir.normalize();
-    if dir_unit.norm() < 1e-6 {
+
+    // Trainer tidak punya arah hadap
+    let dir_len = _trainer_dir.norm();
+    if dir_len < 1e-6 {
         return false;
     }
-    let to_player_unit = to_player.scale(1.0 / dist);
-    let cos_half_fov = (fov_degrees * 0.5 * PI / 180.0).cos();
-    dir_unit.dot(to_player_unit) >= cos_half_fov
+
+    // 2. cos(theta) = (a . b) / (|a| |b|), lalu bandingkan dengan cos(FOV/2)
+    let cos_angle = _trainer_dir.dot(to_player) / (dir_len * dist);
+    let cos_half_fov = (_fov_degrees * 0.5 * PI / 180.0).cos();
+
+    cos_angle >= cos_half_fov
 }
 
 // ==========================================
