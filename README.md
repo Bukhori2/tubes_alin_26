@@ -134,14 +134,13 @@ Di lantai es (tile 2), pemain mempertahankan kecepatan saat tombol arah dilepas.
 
 ---
 
-## 5. Tantangan Modifikasi Vektor (Pilih Minimal 1)
+## 5. Tantangan Modifikasi Vektor yang Diimplementasikan (Opsi 2, 3, dan 4)
 
-Modifikasi `game_wasm/src/lib.rs` (dan/atau `public/index.html`) dengan menambahkan minimal **satu** fitur gameplay baru berbasis konsep vektor:
+Modifikasi pada `game_wasm/src/lib.rs` dan `public/index.html` menerapkan tiga fitur gameplay berbasis konsep vektor:
 
-* **Opsi 1 - Wind Zone / Arus Sungai:** Tambahkan *tile* baru (`3`) pada `MAP` yang memberikan vektor gaya dorong konstan $\mathbf{w} = (w_x, w_y)$ ke kecepatan pemain setiap frame.
-* **Opsi 2 - NPC Trainer Patroli:** Buat NPC Trainer bergerak bolak-balik antara dua posisi $\mathbf{p}_1$ dan $\mathbf{p}_2$, lalu perbarui `trainer_dir` secara dinamis mengikuti vektor satuan arah geraknya.
-* **Opsi 3 - Custom Map & Obstacle:** Rancang ulang `MAP` menjadi puzzle lantai es (momentum dan interpolasi kecepatan) yang memuat rintangan dinding (proyeksi ortogonal) dan minimal dua NPC Trainer yang memiliki sudut pandang berbeda.
-* **Opsi 4 - Visualisasi Vektor / Sprite AI (Bonus):** Ganti kotak warna dengan *spritesheet* 16×16 yang dibuat dengan AI, atau gambar garis vektor arah hadap Trainer langsung di *framebuffer*.
+* **Opsi 2 - NPC Trainer Patroli:** NPC Trainer bergerak bolak-balik antara dua posisi $\mathbf{p}_1$ dan $\mathbf{p}_2$, serta memperbarui `dir` secara dinamis mengikuti vektor satuan arah geraknya.
+* **Opsi 3 - Custom Map & Obstacle:** `MAP` dirancang ulang menjadi puzzle lantai es (momentum dan interpolasi kecepatan) yang memuat rintangan dinding (proyeksi ortogonal) dan dua NPC Trainer dengan sudut pandang berbeda ($50^\circ$ dan $75^\circ$).
+* **Opsi 4 - Visualisasi Vektor di Framebuffer:** Menggambar garis vektor arah hadap Trainer, batas kerucut FOV ($\pm \text{fov}/2$), serta garis vektor kecepatan pemain langsung di *framebuffer* $240 \times 160$.
 
 ---
 
