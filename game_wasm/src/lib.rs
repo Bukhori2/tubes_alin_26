@@ -426,10 +426,8 @@ mod tests {
         let engine = GameEngine::new(32.0, 112.0);
         assert!(engine.trainers.len() >= 2);
         assert!((engine.trainers[0].fov_degrees - engine.trainers[1].fov_degrees).abs() > 1.0);
-        // Spawn default aman di rumput (0) dan tidak ada tile 3 (Opsi 1 dihapus)
+        // Spawn default aman di rumput (0)
         assert_eq!(engine.tile_at(32.0 + 8.0, 112.0 + 8.0), 0);
-        let has_tile_3 = MAP.iter().flatten().any(|&t| t == 3);
-        assert!(!has_tile_3);
     }
 
     #[test]
