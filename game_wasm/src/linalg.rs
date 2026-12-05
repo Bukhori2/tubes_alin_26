@@ -75,11 +75,11 @@ pub fn trainer_can_see(
     fov_degrees: f32,
 ) -> bool {
     let _ = PI; // Gunakan (fov_degrees * 0.5 * PI / 180.0).cos()
-    let to_player = _player_pos.sub(_trainer_pos);
+    let to_player = player_pos.sub(trainer_pos);
     let dist = to_player.norm();
 
     // 1. Di luar jangkauan
-    if dist > _range {
+    if dist > range {
         return false;
     }
 
@@ -89,14 +89,14 @@ pub fn trainer_can_see(
     }
 
     // Trainer tidak punya arah hadap
-    let dir_len = _trainer_dir.norm();
+    let dir_len = trainer_dir.norm();
     if dir_len < 1e-6 {
         return false;
     }
 
     // 2. cos(theta) = (a . b) / (|a| |b|), lalu bandingkan dengan cos(FOV/2)
-    let cos_angle = _trainer_dir.dot(to_player) / (dir_len * dist);
-    let cos_half_fov = (_fov_degrees * 0.5 * PI / 180.0).cos();
+    let cos_angle = trainer_dir.dot(to_player) / (dir_len * dist);
+    let cos_half_fov = (fov_degrees * 0.5 * PI / 180.0).cos();
 
     cos_angle >= cos_half_fov
 }
