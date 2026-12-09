@@ -3,32 +3,87 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Starter Kit - Vector Valley</title>
+  <title>Vector Valley · Game Multi-Level</title>
   <style>
+    :root { color-scheme: dark; }
     * { box-sizing: border-box; user-select: none; }
-    input { user-select: text; }
-    body { margin: 0; background: #1a1b26; color: #fff; font-family: monospace; display: flex; flex-direction: column; height: 100dvh; overflow: hidden; touch-action: none; }
-    .topbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 12px; background: #24283b; font-size: 12px; }
-    .topbar-right { display: flex; align-items: center; gap: 8px; }
+    input, select { user-select: text; }
+    [hidden] { display: none !important; }
+    body { margin: 0; background: #151a28; color: #f5f1e5; font-family: ui-monospace, monospace; display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
+    .topbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 12px; background: #24283b; font-size: 12px; flex-wrap: wrap; }
+    .topbar-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    #level-tabs { display: flex; gap: 4px; }
+    #level-tabs button { padding: 5px 9px; border: 1px solid #414868; border-radius: 4px; background: #1a1b26; color: #a9b1d6; font: inherit; cursor: pointer; }
+    #level-tabs button.active { background: #7aa2f7; color: #1a1b26; border-color: #7aa2f7; font-weight: bold; }
     #btn-save { padding: 6px 10px; border-radius: 4px; border: none; background: #7aa2f7; color: #1a1b26; font-weight: bold; cursor: pointer; }
     #btn-save:disabled { opacity: 0.5; cursor: not-allowed; }
-    .screen { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 8px; min-height: 0; }
-    canvas { width: 100%; max-width: 720px; max-height: 100%; aspect-ratio: 3/2; image-rendering: pixelated; border: 4px solid #414868; border-radius: 8px; background: #11131c; }
-    .controls { display: none; height: 34dvh; padding: 12px 24px; justify-content: space-between; align-items: center; background: #24283b; }
+    #save-msg { font-size: 12px; color: #9ece6a; }
+    .level-panel { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+    .screen { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 8px; min-height: 0; overflow: auto; }
+    .game-view { position: relative; display: flex; justify-content: center; width: min(100%, 720px); }
+    canvas.fb { width: 100%; max-width: 720px; max-height: 100%; aspect-ratio: 3/2; image-rendering: pixelated; border: 4px solid #414868; border-radius: 8px; background: #11131c; }
+    .controls { display: none; height: 32dvh; padding: 12px 24px; justify-content: center; align-items: center; background: #24283b; }
     @media (pointer: coarse) { .controls { display: flex; } }
-    .dpad { display: grid; grid-template-columns: repeat(3, 48px); grid-template-rows: repeat(3, 48px); gap: 4px; }
-    .btn { background: #414868; border: none; border-radius: 8px; color: #fff; font-size: 18px; touch-action: none; }
-    .btn:active { background: #7aa2f7; color: #1a1b26; }
+    .dpad { display: grid; grid-template-columns: repeat(3, 48px); grid-template-rows: repeat(3, 48px); gap: 4px; touch-action: none; }
+    .dpad .btn { background: #414868; border: none; border-radius: 8px; color: #fff; font-size: 18px; touch-action: none; }
+    .dpad .btn:active { background: #7aa2f7; color: #1a1b26; }
     #login-box { position: fixed; inset: 0; background: #1a1b26; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 10px; z-index: 10; padding: 16px; }
     #login-form { display: flex; flex-direction: column; gap: 10px; align-items: center; }
-    #login-form input, #login-form button { width: 240px; padding: 9px; border-radius: 4px; border: none; font-family: monospace; }
-    #login-error { color: #f7768e; font-size: 12px; max-width: 280px; text-align: center; min-height: 16px; }
-    #save-msg { color: #9ece6a; font-size: 12px; }
+    #login-form input, #login-form button { width: 240px; padding: 9px; border-radius: 4px; border: none; font-family: inherit; }
+    #login-error { color: #f7768e; font-size: 12px; max-width: 300px; text-align: center; min-height: 16px; }
+    .hud { margin: 6px 0; font-size: 12px; color: #a9b1d6; text-align: center; }
+    #inventory { margin: 4px 0; color: #e0af68; font-size: 12px; text-align: center; }
+    #inventory:empty { display: none; }
+    #btn-bridge, #bridge-dialog button { padding: 8px 12px; border: 0; border-radius: 4px; background: #e0af68; color: #1a1b26; font: inherit; cursor: pointer; }
+    #bridge-dialog button:disabled { opacity: .5; cursor: default; }
+    #btn-sprites { padding: 5px 9px; border: 1px solid #84e4db; border-radius: 4px; background: #24283b; color: #e6fbf8; font: inherit; cursor: pointer; }
+    #btn-sprites[aria-pressed="true"] { background: #84e4db; color: #1a1b26; }
+    #sign-hint { position: absolute; inset: auto 8px 6px; margin: 0; padding: 8px 10px; background: #1a1b26f5; border: 1px solid #e0af68; border-radius: 4px; color: #fff; font-size: 12px; pointer-events: none; }
+    #sign-title { color: #e0af68; }
+    #bridge-dialog { width: min(420px, calc(100% - 24px)); max-height: calc(100dvh - 24px); padding: 18px; border: 2px solid #e0af68; border-radius: 8px; background: #24283b; color: #fff; }
+    #bridge-dialog::backdrop { background: #11131ccc; }
+    .basis-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .basis-fields label { display: grid; gap: 4px; min-width: 0; }
+    .basis-fields input, .basis-fields select { width: 100%; padding: 8px; font-size: 16px; }
+    #basis-feedback { min-height: 2.6em; color: #e0af68; }
+    #basis-plot { display: block; width: 100%; height: clamp(110px, 23dvh, 196px); background: #171925; }
+    #basis-preview figcaption { margin-top: 5px; line-height: 1.5; }
+    #bridge-dialog .cancel { background: #414868; color: #fff; }
+    /* Level 3 */
+    #message { color: #f4d081; min-height: 1.2em; font-size: 13px; padding: 0 8px; }
+    #field { image-rendering: pixelated; background: #344b3d; width: min(100%, 720px); aspect-ratio: 3/2; border: 4px solid #414868; border-radius: 8px; }
+    .map-controls { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: .5rem; width: min(100%, 720px); }
+    #interaction { min-width: 10rem; padding: .5rem; border-radius: .4rem; background: #f4d081; color: #171d2b; border: 0; font: inherit; font-weight: bold; cursor: pointer; }
+    #interaction:disabled { opacity: .5; }
+    .debug { font: 12px/1.5 ui-monospace, monospace; color: #c7cde0; margin: .5rem 0; width: min(100%, 720px); }
+    .debug output { display: block; overflow-wrap: anywhere; }
+    #battle { width: min(100%, 720px); }
+    .encounter { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; background: linear-gradient(#355268 0 32%,#67876b 32% 63%,#3e604e 63%); border: 1px solid #7a9b86; border-radius: .5rem; padding: 1rem; }
+    .encounter img { width: clamp(48px,11vw,96px); image-rendering: pixelated; display: block; margin: 0 auto .4rem; filter: drop-shadow(0 4px #263437); }
+    .hp-track { height: .65rem; margin-top: .35rem; overflow: hidden; border-radius: 1rem; background: #0e1723; }
+    .hp-fill { height: 100%; background: #8cd3a1; transform-origin: left; }
+    .prob { font-variant-numeric: tabular-nums; }
+    #challenge { margin: .8rem 0; padding: .75rem; border: 1px solid #54667c; border-radius: .4rem; }
+    #challenge table { border-collapse: collapse; font-size: .9rem; margin: .45rem 0; }
+    #challenge th, #challenge td { padding: .25rem .45rem; text-align: right; border-bottom: 1px solid #536174; }
+    #challenge th:first-child { text-align: left; }
+    .battle-actions { display: flex; flex-wrap: wrap; gap: .6rem; }
+    .battle-actions button, #field-tools button { padding: .5rem .8rem; border-radius: .4rem; border: 1px solid #8793a9; background: #1a2232; color: inherit; font: inherit; cursor: pointer; }
+    .battle-actions button.primary, #advance-weather { background: #f4d081; color: #171d2b; font-weight: bold; }
+    #turn-summary { padding: .7rem .8rem; border-left: 3px solid #e8be7c; background: #1c2536; margin: .75rem 0; }
+    #turn-summary p { margin: .2rem 0; }
+    #field-tools, #history { width: min(100%, 720px); background: #252d40; border: 1px solid #454f65; border-radius: .5rem; padding: .75rem; margin: .5rem 0; }
+    #history ol { max-height: 10rem; overflow: auto; padding-left: 1.4rem; margin: .3rem 0; }
+    #sign-dialog { width: min(92%, 34rem); max-height: 85dvh; overflow: auto; padding: 1.2rem; border: 2px solid #e8be7c; border-radius: .55rem; background: #263448; color: #fff7e5; }
+    #sign-dialog::backdrop { background: #0c131bc4; }
+    #sign-dialog h2 { color: #ffd787; }
+    #sign-dialog form { margin: 0; padding: 0; }
+    .level3-scroll { flex: 1; overflow: auto; padding: 8px; display: flex; flex-direction: column; align-items: center; }
   </style>
 </head>
 <body>
   <div id="login-box">
-    <h3>Vector Valley (SQLite Starter)</h3>
+    <h3>Vector Valley · Game Multi-Level</h3>
     <form id="login-form">
       <input id="uname" placeholder="Nama pengguna / NIM" autocomplete="username" required />
       <input id="upass" type="password" placeholder="Kata sandi akun uji" autocomplete="current-password" required />
@@ -37,96 +92,651 @@
     <p id="login-error"></p>
   </div>
 
-  <div class="topbar">
+  <header class="topbar">
     <span id="status">Belum login</span>
     <div class="topbar-right">
+      <nav id="level-tabs" hidden>
+        <button type="button" data-level="1" class="active">Level 1 · Vektor</button>
+        <button type="button" data-level="2">Level 2 · Basis</button>
+        <button type="button" data-level="3">Level 3 · Markov</button>
+      </nav>
       <span id="save-msg"></span>
-      <button id="btn-save" disabled>💾 Simpan ke SQLite</button>
+      <button id="btn-save" disabled>💾 Simpan</button>
     </div>
-  </div>
-  <div class="screen">
-    <canvas id="gba" width="240" height="160"></canvas>
-    <p id="hud" style="font-size:12px;color:#a9b1d6;text-align:center;">Login untuk mulai bermain.</p>
-  </div>
-  <div class="controls">
-    <div class="dpad">
-      <div></div><button class="btn" data-bit="1" type="button">▲</button><div></div>
-      <button class="btn" data-bit="4" type="button">◀</button><div></div><button class="btn" data-bit="8" type="button">▶</button>
-      <div></div><button class="btn" data-bit="2" type="button">▼</button><div></div>
-    </div>
-  </div>
+  </header>
+
+  <main id="game" hidden>
+    <!-- LEVEL 1 · Bab 3 -->
+    <section class="level-panel" data-level="1">
+      <div class="screen">
+        <canvas id="gba1" class="fb" width="240" height="160"></canvas>
+        <p id="hud1" class="hud">Login untuk mulai bermain.</p>
+      </div>
+      <div class="controls">
+        <div class="dpad">
+          <div></div><button class="btn" data-bit="1" type="button">▲</button><div></div>
+          <button class="btn" data-bit="4" type="button">◀</button><div></div><button class="btn" data-bit="8" type="button">▶</button>
+          <div></div><button class="btn" data-bit="2" type="button">▼</button><div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- LEVEL 2 · Bab 4 -->
+    <section class="level-panel" data-level="2" hidden>
+      <div class="screen">
+        <div class="game-view">
+          <canvas id="gba2" class="fb" width="240" height="160"></canvas>
+          <p id="sign-hint" aria-live="polite" hidden><strong id="sign-title">JTK POLBAN 2026 - MR</strong><br><span id="sign-message"></span></p>
+        </div>
+        <p id="hud2" class="hud">Pungut item vektor kuning dan pecahkan puzzle jembatan.</p>
+        <p id="inventory" aria-live="polite"></p>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <button id="btn-bridge" type="button" hidden>Periksa jembatan</button>
+          <button id="btn-sprites" type="button" aria-pressed="false" hidden>Sprites: Off</button>
+        </div>
+      </div>
+      <div class="controls">
+        <div class="dpad">
+          <div></div><button class="btn" data-bit="1" type="button">▲</button><div></div>
+          <button class="btn" data-bit="4" type="button">◀</button><div></div><button class="btn" data-bit="8" type="button">▶</button>
+          <div></div><button class="btn" data-bit="2" type="button">▼</button><div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- LEVEL 3 · Bab 5 -->
+    <section class="level-panel" data-level="3" hidden>
+      <div class="level3-scroll">
+        <p id="message" role="status"></p>
+        <section id="overworld" aria-label="Peta Pelataran Menara">
+          <canvas id="field" width="240" height="160" tabindex="0"></canvas>
+          <div class="map-controls">
+            <div class="dpad" aria-label="Tombol arah">
+              <button type="button" data-move="0,-1">↑</button>
+              <button type="button" data-move="-1,0">←</button>
+              <button type="button" data-move="0,1">↓</button>
+              <button type="button" data-move="1,0">→</button>
+            </div>
+            <button type="button" id="interaction" disabled>Interaksi (E)</button>
+          </div>
+          <p class="hud"><small>WASD/Panah bergerak. Dekati papan POLBAN, Trainer, atau slime lalu tekan E.</small></p>
+        </section>
+        <section id="battle" hidden>
+          <div class="encounter">
+            <div><img id="player-sprite" src="sprites/moss-monster.png" alt=""><div id="player-hp"></div><div id="player-meter" class="hp-track"><div class="hp-fill"></div></div></div>
+            <div><img id="enemy-sprite" src="sprites/moss-monster.png" alt=""><div id="enemy-hp"></div><div id="enemy-meter" class="hp-track"><div class="hp-fill"></div></div></div>
+          </div>
+          <h2 id="battle-title">Tanding</h2>
+          <p class="prob" id="enemy-prob"></p>
+          <div id="challenge" hidden>
+            <h3>Prediksi peluang Serang</h3>
+            <table><caption>Matriks transisi lawan</caption>
+              <thead><tr><th scope="col">Berikutnya ↓ / Kini →</th><th>Serang</th><th>Bertahan</th></tr></thead>
+              <tbody><tr><th scope="row">Serang</th><td>80%</td><td>30%</td></tr><tr><th scope="row">Bertahan</th><td>20%</td><td>70%</td></tr></tbody>
+            </table>
+            <label for="prediction">Peluang Serang berikutnya (%)<input id="prediction" type="number" min="0" max="100" step="0.1" inputmode="decimal" autocomplete="off"></label>
+            <p><small>Bulatkan ke satu angka desimal, lalu pilih aksi. Kosongkan untuk melewati prediksi.</small></p>
+          </div>
+          <div class="battle-actions">
+            <button type="button" class="primary" data-action="attack">Serang</button>
+            <button type="button" data-action="guard">Bertahan</button>
+            <button type="button" data-action="capture">Tangkap</button>
+          </div>
+          <div id="turn-summary" aria-live="polite" hidden><h3 id="turn-title"></h3><p id="turn-actions"></p><p id="turn-hp"></p><p id="turn-prediction"></p></div>
+          <p id="battle-result" aria-live="polite"></p>
+          <p id="capture-hint"></p>
+          <button type="button" id="back-to-map" hidden>Kembali ke Pelataran</button>
+        </section>
+        <div class="debug"><strong>Status debug</strong><output id="debug-status" aria-live="off"></output><button type="button" id="retry" hidden>Coba simpan lagi</button></div>
+        <section id="field-tools">
+          <h2>Slime dan cuaca</h2>
+          <label>Slime aktif <select id="companion"></select></label>
+          <p id="collection"></p>
+          <p id="weather"></p>
+          <p id="weather-prob" class="prob"></p>
+          <button type="button" id="advance-weather">Perbarui cuaca</button>
+          <button type="button" id="stationary">Hitung peluang stasioner</button>
+          <p id="stationary-result" class="prob" aria-live="polite"></p>
+        </section>
+        <section id="history"><h2>Histori giliran</h2><ol id="logs" reversed></ol></section>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="bridge-dialog" aria-labelledby="bridge-title">
+    <h2 id="bridge-title">Jembatan vektor</h2>
+    <p>Pilih dua vektor inventori sebagai kolom basis B. Cari c₁ dan c₂ sehingga Bc = (4, 2).</p>
+    <form id="bridge-form">
+      <div class="basis-fields">
+        <label>Kolom pertama<select id="basis-first" required></select></label>
+        <label>Kolom kedua<select id="basis-second" required></select></label>
+      </div>
+      <p id="basis-feedback" aria-live="polite"></p>
+      <div class="basis-fields">
+        <label>c₁<input id="basis-c1" type="number" step="any" required /></label>
+        <label>c₂<input id="basis-c2" type="number" step="any" required /></label>
+      </div>
+      <figure id="basis-preview">
+        <svg id="basis-plot" role="img" aria-label="Lintasan vektor dari titik asal" viewBox="0 0 340 196"></svg>
+        <figcaption id="preview-caption"><span style="color:#7dcfff">Biru · c₁b₁</span> · <span style="color:#9ece6a">Hijau · c₂b₂</span> · <span style="color:#ffcf70">Bendera · (4, 2)</span><br><span id="preview-readout" aria-live="polite"></span></figcaption>
+      </figure>
+      <p>
+        <button id="btn-bridge-solve" type="submit" disabled>Buka jembatan</button>
+        <button id="btn-bridge-cancel" type="button" class="cancel">Kembali</button>
+      </p>
+    </form>
+  </dialog>
+
+  <dialog id="sign-dialog" aria-labelledby="sign-title2">
+    <h2 id="sign-title2">POLBAN ALIN MR</h2>
+    <p><strong>Bab 5 · Nilai eigen dan rantai Markov</strong></p>
+    <p>Vektor kolom <var>x</var> memuat peluang tiap keadaan. Matriks <var>P</var> memuat peluang perpindahan. Satu langkah menghasilkan <strong><var>x</var><sub>k+1</sub> = <var>P x</var><sub>k</sub></strong>.</p>
+    <p>Saat Trainer mulai dalam keadaan Serang, langkah pertama memberi peluang 80% Serang dan 20% Bertahan. Game mengambil sampel aksi dari peluang itu. Cuaca memakai cara yang sama dengan tiga keadaan.</p>
+    <p>Gunakan <strong>Hitung peluang stasioner</strong> untuk mencari distribusi yang tetap setelah dikalikan dengan <var>P</var>. Vektor itu memenuhi <var>Px</var> = <var>x</var> dengan nilai eigen 1.</p>
+    <form method="dialog"><button> Tutup</button></form>
+  </dialog>
 
   <script type="module">
-    const loginForm = document.getElementById('login-form');
-    const loginBox = document.getElementById('login-box');
-    const loginErr = document.getElementById('login-error');
-    const statusEl = document.getElementById('status');
-    const hudEl = document.getElementById('hud');
-    const saveMsgEl = document.getElementById('save-msg');
-    const loginBtn = document.getElementById('btn-go');
-    const saveBtn = document.getElementById('btn-save');
-    const unameInput = document.getElementById('uname');
-    const upassInput = document.getElementById('upass');
+    import { drawVectorPreview } from './vector-preview.js';
+    import { Courtyard } from './courtyard.js';
 
-    let engine = null;
+    const el = (id) => document.getElementById(id);
+    const loginForm = el('login-form');
+    const loginBox = el('login-box');
+    const loginErr = el('login-error');
+    const statusEl = el('status');
+    const saveMsgEl = el('save-msg');
+    const saveBtn = el('btn-save');
+    const levelTabs = el('level-tabs');
+
+    const keys = { ArrowUp: 1, KeyW: 1, ArrowDown: 2, KeyS: 2, ArrowLeft: 4, KeyA: 4, ArrowRight: 8, KeyD: 8 };
+    const directions = { ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1], ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0] };
+
+    let wasm = null;
+    let engine1 = null;
+    let engine2 = null;
+    let engine3 = null;
+    let field = null;
+    let userId = null;
+    let currentLevel = 1;
+    let mask1 = 0;
+    let mask2 = 0;
     let animId = null;
-    let mask = 0;
 
-    const keys = {
-      ArrowUp: 1, KeyW: 1,
-      ArrowDown: 2, KeyS: 2,
-      ArrowLeft: 4, KeyA: 4,
-      ArrowRight: 8, KeyD: 8,
-    };
+    // Level 2 state
+    const spritePreference = 'vector-valley-multilevel-sprites';
+    let spritesEnabled = false;
+    try { spritesEnabled = localStorage.getItem(spritePreference) === 'on'; } catch {}
+    let inventoryMask = -1;
+    let inventory2 = [];
+    const ctx1 = el('gba1').getContext('2d');
+    const ctx2 = el('gba2').getContext('2d');
+    const bridgeDialog = el('bridge-dialog');
+    const bridgeForm = el('bridge-form');
+    const basisFirst = el('basis-first');
+    const basisSecond = el('basis-second');
+    const basisC1 = el('basis-c1');
+    const basisC2 = el('basis-c2');
+    const basisFeedback = el('basis-feedback');
+    const solveBtn = el('btn-bridge-solve');
+    const bridgeBtn = el('btn-bridge');
+    const spriteBtn = el('btn-sprites');
+    const signHint = el('sign-hint');
+    const signMessage = el('sign-message');
+    const inventoryEl = el('inventory');
 
-    window.addEventListener('keydown', (e) => {
-      if (!engine) return;
-      if (keys[e.code]) {
-        e.preventDefault();
-        mask |= keys[e.code];
+    // Level 3 state
+    const signDialog = el('sign-dialog');
+    const interaction = el('interaction');
+    const prediction = el('prediction');
+    const actions3 = [...document.querySelectorAll('[data-action]')];
+    const names = ['Trainer', 'Slime Lumut', 'Slime Embun', 'Slime Senja'];
+    const partyNames = ['Slime Tunas', ...names.slice(1), 'Slime Bara'];
+    const slimeColors = ['', '', 'hue-rotate(95deg)', 'hue-rotate(295deg)', 'hue-rotate(300deg) saturate(1.55)'];
+    const weatherNames = ['Cerah', 'Berawan', 'Hujan'];
+    const actionNames = { attack: 'Serang', guard: 'Bertahan', capture: 'Tangkap', none: 'Tidak bertindak' };
+    const outcomeNames = { ongoing: 'Tanding berjalan', win: 'Menang', loss: 'Kalah', captured: 'Berhasil ditangkap', failed: 'Gagal menangkap' };
+    let battleView = false;
+    let battleId = null;
+    let maxPlayer = 1;
+    let maxEnemy = 1;
+    let pending = null;
+    let busy = false;
+    let correctPredictions = 0;
+    let attemptedPredictions = 0;
+    let saveStatus = 'Siap';
+
+    const percentages = (values = []) => values.map((x) => `${(x * 100).toFixed(1)}%`).join(' / ');
+    const snapshot3 = () => JSON.parse(engine3.snapshot());
+    const active3 = (state) => state.encounter != null && state.outcome === 'ongoing';
+
+    function setLevel(n) {
+      currentLevel = n;
+      document.querySelectorAll('.level-panel').forEach((p) => { p.hidden = Number(p.dataset.level) !== n; });
+      levelTabs.querySelectorAll('[data-level]').forEach((b) => b.classList.toggle('active', Number(b.dataset.level) === n));
+      mask1 = 0;
+      mask2 = 0;
+      if (n === 3 && engine3) render3();
+    }
+
+    function sessionExpired() {
+      if (animId) cancelAnimationFrame(animId);
+      animId = null;
+      engine1 = engine2 = engine3 = null;
+      wasm = null;
+      mask1 = mask2 = 0;
+      el('game').hidden = true;
+      levelTabs.hidden = true;
+      saveBtn.disabled = true;
+      loginBox.style.display = '';
+      statusEl.textContent = 'Belum login';
+      saveMsgEl.textContent = '';
+      loginErr.textContent = 'Sesi berakhir. Silakan login kembali.';
+    }
+
+    async function api(path, body) {
+      const response = await fetch(path, body ? {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      } : {});
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw Object.assign(new Error(data.error || `HTTP ${response.status}`), { status: response.status });
       }
+      return response.headers.get('content-type')?.includes('application/json') ? response.json() : null;
+    }
+
+    // ---------- Input ----------
+    window.addEventListener('keydown', (e) => {
+      if (!engine1) return;
+      if (currentLevel === 1 || currentLevel === 2) {
+        if (currentLevel === 2 && bridgeDialog.open) return;
+        if (keys[e.code]) {
+          e.preventDefault();
+          if (currentLevel === 1) mask1 |= keys[e.code]; else mask2 |= keys[e.code];
+        }
+        return;
+      }
+      if (battleView || signDialog.open || e.target.closest('input,select,textarea')) return;
+      const dir = directions[e.code];
+      if (dir) { e.preventDefault(); move3(...dir); }
+      else if ((e.code === 'KeyE' || e.key?.toLowerCase() === 'e') && !e.repeat) { e.preventDefault(); interact3(); }
     });
     window.addEventListener('keyup', (e) => {
-      if (keys[e.code]) {
-        mask &= ~keys[e.code];
-      }
+      if (keys[e.code]) { mask1 &= ~keys[e.code]; mask2 &= ~keys[e.code]; }
     });
-    window.addEventListener('blur', () => {
-      mask = 0;
-    });
+    window.addEventListener('blur', () => { mask1 = 0; mask2 = 0; });
 
     document.querySelectorAll('[data-bit]').forEach((btn) => {
       const bit = Number(btn.dataset.bit);
-      const release = () => { mask &= ~bit; };
-      btn.addEventListener('pointerdown', (e) => {
-        e.preventDefault();
-        mask |= bit;
-      });
+      const press = (e) => { e.preventDefault(); if (currentLevel === 1) mask1 |= bit; else if (currentLevel === 2) mask2 |= bit; };
+      const release = () => { mask1 &= ~bit; mask2 &= ~bit; };
+      btn.addEventListener('pointerdown', press);
       btn.addEventListener('pointerup', release);
       btn.addEventListener('pointercancel', release);
       btn.addEventListener('pointerleave', release);
     });
 
+    levelTabs.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-level]');
+      if (btn) setLevel(Number(btn.dataset.level));
+    });
+
+    function drawFb(engine, ctx) {
+      const px = new Uint8ClampedArray(wasm.memory.buffer, engine.get_buffer_ptr(), 240 * 160 * 4);
+      ctx.putImageData(new ImageData(px, 240, 160), 0, 0);
+    }
+
+    // ---------- Level 2 ----------
+    function applySpritePreference() {
+      if (!engine2) return;
+      engine2.set_sprites_enabled(spritesEnabled);
+      spriteBtn.textContent = spritesEnabled ? 'Sprites: On' : 'Sprites: Off';
+      spriteBtn.setAttribute('aria-pressed', String(spritesEnabled));
+    }
+    spriteBtn.addEventListener('click', () => {
+      if (!engine2) return;
+      spritesEnabled = !spritesEnabled;
+      applySpritePreference();
+      try { localStorage.setItem(spritePreference, spritesEnabled ? 'on' : 'off'); } catch {}
+    });
+
+    function refreshInventory2() {
+      if (!engine2) return;
+      const currentMask = engine2.inventory_mask();
+      if (currentMask === inventoryMask) return;
+      inventoryMask = currentMask;
+      inventory2 = JSON.parse(engine2.inventory_json());
+      const items = inventory2.map(({ label, x, y }) => `${label} (${x}, ${y})`);
+      inventoryEl.textContent = items.length ? `Inventori: ${items.join(' · ')}` : 'Inventori vektor kosong';
+    }
+
+    const plot = el('basis-plot');
+    const readout = el('preview-readout');
+    function refreshPreview() {
+      const a = inventory2.find((item) => String(item.id) === basisFirst.value);
+      const b = inventory2.find((item) => String(item.id) === basisSecond.value);
+      const dependent = a && b && (a.id === b.id || [a.label, b.label].every((label) => label === 'A' || label === 'B'));
+      drawVectorPreview(plot, readout, a, b, basisC1.valueAsNumber, basisC2.valueAsNumber, dependent);
+      return dependent;
+    }
+    basisC1.addEventListener('input', refreshPreview);
+    basisC2.addEventListener('input', refreshPreview);
+
+    function checkBasis() {
+      if (!engine2) return;
+      const dependent = refreshPreview();
+      solveBtn.disabled = true;
+      if (inventory2.length < 2) { basisFeedback.textContent = 'Pungut minimal dua item kuning di peta.'; return; }
+      if (basisFirst.value === '' || basisSecond.value === '') { basisFeedback.textContent = 'Pilih dua vektor untuk diperiksa.'; return; }
+      if (dependent || !engine2.basis_is_valid(Number(basisFirst.value), Number(basisSecond.value))) {
+        basisFeedback.textContent = 'Vektor dependen. Pasangan ini tidak membentang ℝ².'; return;
+      }
+      basisFeedback.textContent = 'Basis valid. Masukkan koordinat target dalam urutan kolom di atas.';
+      solveBtn.disabled = false;
+    }
+
+    bridgeBtn.addEventListener('click', () => {
+      if (!engine2 || !engine2.near_bridge() || engine2.bridge_open()) return;
+      mask2 = 0;
+      for (const select of [basisFirst, basisSecond]) {
+        select.replaceChildren(new Option('Pilih vektor', ''));
+        for (const item of inventory2) select.add(new Option(`${item.label} (${item.x}, ${item.y})`, item.id));
+      }
+      bridgeForm.reset();
+      checkBasis();
+      bridgeDialog.showModal();
+    });
+    basisFirst.addEventListener('change', checkBasis);
+    basisSecond.addEventListener('change', checkBasis);
+    el('btn-bridge-cancel').addEventListener('click', () => bridgeDialog.close());
+    bridgeForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (solveBtn.disabled || !engine2) return;
+      const c1 = basisC1.valueAsNumber;
+      const c2 = basisC2.valueAsNumber;
+      if (engine2.try_open_bridge(Number(basisFirst.value), Number(basisSecond.value), c1, c2)) { bridgeDialog.close(); return; }
+      basisFeedback.textContent = 'Koordinat belum tepat. Hitung kembali c₁b₁ + c₂b₂ untuk target (4, 2).';
+    });
+
+    // ---------- Level 3 ----------
+    function move3(dx, dy) {
+      if (!engine3 || battleView || signDialog.open) return;
+      field.move(dx, dy);
+      renderFieldStatus(snapshot3());
+    }
+    function renderFieldStatus(state) {
+      const nearby = field.nearby();
+      const nearSign = field.nearSignpost();
+      const { x, y, cameraX, cameraY } = field.state();
+      const debug = `Petak (${x}, ${y}) · Kamera (${cameraX}, ${cameraY}) px · Mode ${battleView ? 'Tanding' : 'Eksplorasi'} · Terdekat ${nearSign ? 'Papan POLBAN' : nearby == null ? '-' : names[nearby]} · Simpan ${saveStatus}`;
+      el('debug-status').textContent = battleView ? `${debug} · Giliran ${state.turn_no} · Serang / Bertahan ${percentages(state.probabilities)}` : debug;
+      interaction.disabled = !nearSign && (nearby == null || busy || Boolean(pending));
+      interaction.textContent = nearSign ? 'Baca papan POLBAN (E)' : nearby == null ? 'Interaksi (E)' : nearby === 0 ? 'Tantang Trainer (E)' : `Dekati ${names[nearby]} (E)`;
+    }
+
+    function render3() {
+      if (!engine3) return;
+      const state = snapshot3();
+      const fighting = active3(state);
+      const blocked = busy || Boolean(pending);
+      el('overworld').hidden = battleView;
+      el('field-tools').hidden = battleView;
+      el('battle').hidden = !battleView;
+      renderFieldStatus(state);
+      el('advance-weather').disabled = fighting || blocked;
+      el('retry').hidden = !pending;
+      el('retry').disabled = busy;
+      const party = [...state.starters, ...state.catches];
+      el('companion').replaceChildren(...party.map((id) => new Option(partyNames[id], String(id))));
+      el('companion').value = String(state.active_slime ?? 0);
+      el('companion').disabled = fighting || blocked;
+      el('collection').textContent = `Koleksi · ${party.map((id) => partyNames[id]).join(', ')}`;
+      el('weather').textContent = `Cuaca saat ini · ${weatherNames[state.weather]}`;
+      el('weather-prob').textContent = `Peluang Cerah / Berawan / Hujan · ${percentages(state.weather_probabilities)}`;
+      if (!battleView) return;
+      el('back-to-map').hidden = fighting;
+      el('back-to-map').disabled = blocked;
+      el('battle-title').textContent = state.encounter === 0 ? 'Tanding melawan slime Trainer' : `Pertemuan · ${names[state.encounter]}`;
+      el('enemy-sprite').style.filter = slimeColors[state.encounter];
+      el('player-sprite').style.filter = slimeColors[state.active_slime];
+      el('player-hp').textContent = `${partyNames[state.active_slime]} · ${state.player_hp} / ${maxPlayer} HP`;
+      el('enemy-hp').textContent = `Lawan · ${state.enemy_hp} / ${maxEnemy} HP`;
+      for (const [id, hp, max] of [['player-meter', state.player_hp, maxPlayer], ['enemy-meter', state.enemy_hp, maxEnemy]]) {
+        const meter = el(id);
+        meter.setAttribute('aria-valuemax', max);
+        meter.setAttribute('aria-valuenow', hp);
+        meter.firstElementChild.style.transform = `scaleX(${hp / max})`;
+      }
+      const trainer = state.encounter === 0;
+      el('challenge').hidden = !trainer || !fighting;
+      prediction.disabled = blocked || !trainer || !fighting;
+      const [attack, guard] = state.probabilities.map((p) => (p * 100).toLocaleString('id-ID', { maximumFractionDigits: 10 }));
+      el('enemy-prob').textContent = `Distribusi saat ini · Serang ${attack}% · Bertahan ${guard}%`;
+      for (const button of actions3) {
+        button.hidden = button.dataset.action === 'capture' && state.encounter === 0;
+        button.disabled = !fighting || blocked;
+      }
+      el('battle-result').textContent = fighting ? '' : outcomeNames[state.outcome] + (trainer ? ` · Skor prediksi ${correctPredictions} poin (${correctPredictions} tepat dari ${attemptedPredictions} prediksi).` : '');
+      el('capture-hint').textContent = state.encounter === 0 || !fighting ? '' : 'Tangkap saat HP slime liar tersisa setengah atau kurang.';
+    }
+
+    function summarizeTurn(before, after, turn, guess) {
+      const damage = [];
+      const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      for (const [side, label, max] of [['player', partyNames[before.active_slime], maxPlayer], ['enemy', 'Lawan', maxEnemy]]) {
+        const oldHp = before[`${side}_hp`]; const hp = after[`${side}_hp`];
+        damage.push(`${label} ${oldHp} → ${hp} HP`);
+        if (hp >= oldHp || reduceMotion) continue;
+        el(`${side}-meter`).firstElementChild.animate([
+          { transform: `scaleX(${oldHp / max})` }, { transform: `scaleX(${hp / max})` },
+        ], { duration: 430, easing: 'ease-out' });
+        el(`${side}-sprite`).animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-4px)', opacity: .55 }, { transform: 'translateX(3px)' }, { transform: 'translateX(0)' }], 260);
+      }
+      el('turn-title').textContent = `Ringkasan giliran ${turn.turn_no}`;
+      el('turn-actions').textContent = `Aksi pemain: ${actionNames[turn.action]}. Aksi lawan yang terambil: ${actionNames[turn.enemy_action]}.`;
+      el('turn-hp').textContent = damage.join(' · ');
+      if (before.encounter === 0) {
+        const percent = Math.round(after.probabilities[0] * 1000) / 10;
+        let verdict = 'Prediksi dilewati.';
+        if (guess !== null) {
+          attemptedPredictions++;
+          const correct = guess === percent;
+          if (correct) correctPredictions++;
+          verdict = `Prediksi ${guess.toLocaleString('id-ID')}% ${correct ? 'tepat (+1 poin)' : 'keliru'}.`;
+        }
+        el('turn-prediction').textContent = `${verdict} Peluang Serang hasil P × x: ${percent.toLocaleString('id-ID')}%.`;
+      } else {
+        el('turn-prediction').textContent = '';
+      }
+      el('turn-summary').hidden = false;
+    }
+
+    function showTurn(turn) {
+      const item = document.createElement('li');
+      const action = actionNames[turn.action] || turn.action;
+      const enemy = actionNames[turn.enemy_action] || turn.enemy_action;
+      item.textContent = `${names[turn.encounter]} · giliran ${turn.turn_no} · ${action} / ${enemy} · HP ${turn.player_hp}:${turn.enemy_hp} · ${outcomeNames[turn.outcome] || turn.outcome}`;
+      el('logs').prepend(item);
+    }
+
+    async function savePending() {
+      if (!pending || busy) return;
+      busy = true;
+      saveStatus = 'Menyimpan';
+      render3();
+      try {
+        await api('/api/progress', pending);
+        if (pending.turn) showTurn(pending.turn);
+        pending = null;
+        saveStatus = 'Tersimpan';
+        el('message').textContent = 'Progres tersimpan.';
+      } catch (error) {
+        saveStatus = 'Gagal';
+        if (error.status === 401) { el('message').textContent = 'Sesi berakhir. Login kembali.'; sessionExpired(); }
+        else el('message').textContent = `Progres belum tersimpan. ${error.message}`;
+      } finally {
+        busy = false;
+        render3();
+      }
+    }
+    function persist(turn) {
+      const { weather, catches } = snapshot3();
+      pending = { weather, catches, ...(turn ? { turn } : {}) };
+      void savePending();
+    }
+
+    function startEncounter() {
+      if (!engine3 || battleView || busy || pending) return;
+      const id = field.nearby();
+      if (id == null || !engine3.begin(id)) return;
+      battleView = true;
+      battleId = Array.from(crypto.getRandomValues(new Uint8Array(16)), (x) => x.toString(16).padStart(2, '0')).join('');
+      const state = snapshot3();
+      correctPredictions = attemptedPredictions = 0;
+      prediction.value = '';
+      el('turn-summary').hidden = true;
+      maxPlayer = state.player_hp;
+      maxEnemy = state.enemy_hp;
+      el('message').textContent = '';
+      render3();
+      (id === 0 ? prediction : actions3[0]).focus();
+    }
+    function interact3() {
+      if (!engine3 || battleView || signDialog.open) return;
+      if (field.nearSignpost()) signDialog.showModal();
+      else startEncounter();
+    }
+    interaction.addEventListener('click', interact3);
+    signDialog.addEventListener('close', () => el('field').focus());
+    el('back-to-map').addEventListener('click', () => {
+      if (!battleView || busy || pending || !engine3.leave_battle()) return;
+      battleView = false;
+      el('message').textContent = '';
+      render3();
+      el('field').focus();
+    });
+    for (const button of document.querySelectorAll('[data-move]')) {
+      const dir = button.dataset.move.split(',').map(Number);
+      button.addEventListener('click', () => move3(...dir));
+    }
+    for (const button of actions3) button.addEventListener('click', () => {
+      if (!engine3 || busy || pending) return;
+      try {
+        const before = snapshot3();
+        if (!battleView || !active3(before)) return;
+        if (before.encounter === 0 && !prediction.reportValidity()) return;
+        const guess = before.encounter === 0 && prediction.value !== '' ? prediction.valueAsNumber : null;
+        const result = engine3.act(button.dataset.action);
+        if (!result) return;
+        const turn = JSON.parse(result);
+        summarizeTurn(before, snapshot3(), turn, guess);
+        prediction.value = '';
+        persist({ ...turn, battle_id: battleId });
+      } catch (error) {
+        el('message').textContent = error instanceof WebAssembly.RuntimeError ? 'Gagal memproses aksi battle.' : error.message;
+      }
+    });
+    el('companion').addEventListener('change', () => { engine3.select_slime(Number(el('companion').value)); render3(); });
+    el('advance-weather').addEventListener('click', () => {
+      if (!engine3 || busy || pending) return;
+      try { engine3.advance_weather(); persist(); } catch (error) { el('message').textContent = error.message; }
+    });
+    el('stationary').addEventListener('click', () => {
+      try {
+        const values = Array.from(engine3.stationary_probabilities());
+        el('stationary-result').textContent = `Peluang stasioner aksi lawan · Serang / Bertahan · ${percentages(values)}`;
+      } catch (error) { el('message').textContent = error.message; }
+    });
+    el('retry').addEventListener('click', savePending);
+
+    // ---------- Save ----------
+    async function saveLevel1() {
+      const resp = await fetch('/api/save', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pos_x: engine1.get_pos_x(), pos_y: engine1.get_pos_y(), distance_walked: engine1.get_distance_walked() }),
+      });
+      if (resp.status === 401) { sessionExpired(); return; }
+      if (!resp.ok) { const d = await resp.json().catch(() => ({})); throw new Error(d.error || 'Gagal menyimpan.'); }
+    }
+    async function saveLevel2() {
+      refreshInventory2();
+      const resp = await fetch('/api/bridge/save', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pos_x: engine2.get_pos_x(), pos_y: engine2.get_pos_y(), bridge_open: engine2.bridge_open(), map_id: engine2.map_id(), vector_ids: inventory2.map(({ id }) => id) }),
+      });
+      if (resp.status === 401) { sessionExpired(); return; }
+      if (!resp.ok) { const d = await resp.json().catch(() => ({})); throw new Error(d.error || 'Gagal menyimpan.'); }
+    }
+
+    saveBtn.addEventListener('click', async () => {
+      if (!engine1 || saveBtn.disabled) return;
+      saveBtn.disabled = true;
+      saveMsgEl.style.color = '#9ece6a';
+      saveMsgEl.textContent = 'Menyimpan...';
+      try {
+        if (currentLevel === 1) await saveLevel1();
+        else if (currentLevel === 2) await saveLevel2();
+        else persist();
+        if (!engine1) return;
+        saveMsgEl.textContent = currentLevel === 3 ? 'Menyimpan progres...' : 'Progres tersimpan di game.db.';
+        setTimeout(() => { if (saveMsgEl.textContent.startsWith('Progres tersimpan')) saveMsgEl.textContent = ''; }, 2500);
+      } catch (err) {
+        saveMsgEl.style.color = '#f7768e';
+        saveMsgEl.textContent = err.message || 'Gagal menyimpan progres.';
+      } finally {
+        saveBtn.disabled = !engine1;
+      }
+    });
+
+    // ---------- Main loop ----------
+    function frame(time) {
+      if (engine1) {
+        if (currentLevel === 1) {
+          engine1.set_input(mask1);
+          engine1.update();
+          drawFb(engine1, ctx1);
+          const hud = el('hud1');
+          hud.style.color = engine1.is_spotted() ? '#f7768e' : '#a9b1d6';
+          hud.textContent = engine1.is_spotted()
+            ? '⚠️ TERDETEKSI OLEH TRAINER PATROLI! (Bab 3, dot product & FOV)'
+            : 'WASD/Panah · Puzzle es · 2 Trainer Patroli · garis vektor arah & kecepatan';
+          statusEl.textContent = `ID ${userId} · Level 1 · Posisi (${engine1.get_pos_x().toFixed(1)}, ${engine1.get_pos_y().toFixed(1)}) · Jarak ${engine1.get_distance_walked().toFixed(1)} px`;
+        } else if (currentLevel === 2) {
+          if (!bridgeDialog.open) { engine2.set_input(mask2); engine2.update(); }
+          drawFb(engine2, ctx2);
+          refreshInventory2();
+          bridgeBtn.hidden = engine2.bridge_open() || !engine2.near_bridge();
+          const showSign = engine2.near_signpost();
+          if (showSign) {
+            const hint = engine2.bridge_open()
+              ? 'Jembatan terbuka. Seberangi sungai dan simpan progres.'
+              : 'Kumpulkan vektor, lalu pilih dua vektor bebas linear untuk membuka jembatan.';
+            if (signMessage.textContent !== hint) signMessage.textContent = hint;
+          }
+          signHint.hidden = !showSign;
+          statusEl.textContent = `ID ${userId} · Level 2 · Posisi (${engine2.get_pos_x().toFixed(1)}, ${engine2.get_pos_y().toFixed(1)}) · ${engine2.bridge_open() ? 'Jembatan terbuka' : 'Jembatan tertutup'}`;
+        } else if (currentLevel === 3 && !battleView && field) {
+          field.draw(time);
+          statusEl.textContent = `ID ${userId} · Level 3 · Cuaca ${weatherNames[snapshot3().weather]}`;
+        }
+      }
+      animId = requestAnimationFrame(frame);
+    }
+
+    // ---------- Login ----------
     loginForm.addEventListener('submit', async (e) => {
       e.preventDefault();
+      const loginBtn = el('btn-go');
       if (loginBtn.disabled) return;
       loginBtn.disabled = true;
       loginErr.textContent = '';
-
       try {
         const resp = await fetch('/api/login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            username: unameInput.value.trim(),
-            password: upassInput.value,
-          }),
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username: el('uname').value.trim(), password: el('upass').value }),
         });
         const data = await resp.json();
-        if (!resp.ok) {
-          loginErr.textContent = data.error || 'Login gagal.';
-          return;
-        }
+        if (!resp.ok) { loginErr.textContent = data.error || 'Login gagal.'; return; }
 
         let wasmMod;
         try {
@@ -136,95 +746,43 @@
           console.error(impErr);
           return;
         }
+        wasm = await wasmMod.default({ module_or_path: new URL('./pkg/game_wasm_bg.wasm', import.meta.url) });
 
-        const wasm = await wasmMod.default();
-        engine = new wasmMod.GameEngine(data.pos_x, data.pos_y);
-        engine.set_distance_walked(data.distance_walked ?? 0);
-        const userId = data.user_id;
-        upassInput.value = '';
+        engine1 = new wasmMod.GameEngine(data.level1.pos_x, data.level1.pos_y);
+        engine1.set_distance_walked(data.level1.distance_walked ?? 0);
+
+        engine2 = new wasmMod.BridgeEngine(data.level2.pos_x, data.level2.pos_y, data.level2.bridge_open);
+        engine2.load_inventory(Uint8Array.from(data.level2.vector_ids));
+        inventoryMask = -1;
+        refreshInventory2();
+        applySpritePreference();
+        spriteBtn.hidden = false;
+
+        engine3 = new wasmMod.BattleGame(crypto.getRandomValues(new Uint32Array(1))[0], data.level3.weather, Uint8Array.from(data.level3.catches));
+        battleView = false;
+        field = new Courtyard(el('field'));
+        el('logs').replaceChildren();
+
+        userId = data.user_id;
+        el('upass').value = '';
         saveMsgEl.textContent = '';
-
         loginBox.style.display = 'none';
+        el('game').hidden = false;
+        levelTabs.hidden = false;
         saveBtn.disabled = false;
-        statusEl.textContent = `ID pengguna: ${userId} | Jarak: ${(data.distance_walked ?? 0).toFixed(1)} px`;
+        setLevel(1);
 
-        const ctx = document.getElementById('gba').getContext('2d');
+        try {
+          const logs = await api('/api/battle-logs');
+          for (const turn of logs) showTurn(turn);
+        } catch (err) { console.warn('Gagal memuat histori battle', err); }
 
-        function loop() {
-          try {
-            engine.set_input(mask);
-            engine.update();
-            const px = new Uint8ClampedArray(wasm.memory.buffer, engine.get_buffer_ptr(), 240 * 160 * 4);
-            ctx.putImageData(new ImageData(px, 240, 160), 0, 0);
-            const posText = `(${engine.get_pos_x().toFixed(1)}, ${engine.get_pos_y().toFixed(1)})`;
-            const distText = `${engine.get_distance_walked().toFixed(1)} px`;
-            statusEl.textContent = `ID pengguna: ${userId} | Posisi: ${posText} | Jarak: ${distText}`;
-            hudEl.style.color = engine.is_spotted() ? '#f7768e' : '#a9b1d6';
-            hudEl.textContent = engine.is_spotted()
-              ? '⚠️ TERDETEKSI OLEH TRAINER PATROLI! (Bab 3.2, dot product & FOV)'
-              : 'WASD/Panah | Puzzle Es: inersia | 2 Trainer Patroli (FOV 50° & 75°) | Garis: vektor arah & kecepatan';
-            animId = requestAnimationFrame(loop);
-          } catch (err) {
-            hudEl.style.color = '#f7768e';
-            hudEl.textContent = 'Eksekusi WASM terhenti. Periksa konsol peramban dan jalankan cargo test untuk memeriksa fungsi todo!() di game_wasm/src/linalg.rs.';
-            console.error(err);
-            if (animId) cancelAnimationFrame(animId);
-          }
-        }
-
-        animId = requestAnimationFrame(loop);
+        if (!animId) animId = requestAnimationFrame(frame);
       } catch (err) {
         loginErr.textContent = `Terjadi kesalahan: ${err.message}`;
         console.error(err);
       } finally {
         loginBtn.disabled = false;
-      }
-    });
-
-    saveBtn.addEventListener('click', async () => {
-      if (!engine || saveBtn.disabled) return;
-      saveBtn.disabled = true;
-      saveMsgEl.textContent = 'Menyimpan...';
-      try {
-        const resp = await fetch('/api/save', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            pos_x: engine.get_pos_x(),
-            pos_y: engine.get_pos_y(),
-            distance_walked: engine.get_distance_walked(),
-          }),
-        });
-        if (resp.status === 401) {
-          cancelAnimationFrame(animId);
-          engine = null;
-          mask = 0;
-          loginBox.style.display = '';
-          statusEl.textContent = 'Belum login';
-          saveMsgEl.textContent = '';
-          loginErr.textContent = 'Sesi berakhir. Silakan login kembali.';
-          upassInput.focus();
-          return;
-        }
-        if (!resp.ok) {
-          const data = await resp.json().catch(() => ({}));
-          saveMsgEl.style.color = '#f7768e';
-          saveMsgEl.textContent = data.error || 'Gagal menyimpan progres.';
-          return;
-        }
-        saveMsgEl.style.color = '#9ece6a';
-        saveMsgEl.textContent = 'Progres tersimpan di game.db.';
-        setTimeout(() => {
-          if (saveMsgEl.textContent === 'Progres tersimpan di game.db.') {
-            saveMsgEl.textContent = '';
-          }
-        }, 2500);
-      } catch (err) {
-        saveMsgEl.style.color = '#f7768e';
-        saveMsgEl.textContent = 'Gagal terhubung ke server.';
-        console.error(err);
-      } finally {
-        saveBtn.disabled = !engine;
       }
     });
   </script>

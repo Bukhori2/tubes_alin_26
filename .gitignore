@@ -3,3 +3,5 @@
 /server/game.db
 /server/game.db-*
 /public/pkg/
+.commandcode
+

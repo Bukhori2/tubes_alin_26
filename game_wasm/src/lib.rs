@@ -1,4 +1,10 @@
+mod basis;
+mod level_battle;
+mod level_bridge;
 mod linalg;
+mod markov;
+mod tower;
+mod vector_items;
 
 use linalg::{trainer_can_see, Vec2};
 use serde::{Deserialize, Serialize};

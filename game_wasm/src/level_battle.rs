@@ -1,9 +1,6 @@
-pub mod markov;
-
-use markov::{advance, sample, stationary, Distribution, Transition};
+use crate::markov::{advance, sample, stationary, Distribution, Transition};
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
-
 const ENEMY_TRANSITION: Transition = [[0.8, 0.3], [0.2, 0.7]];
 // The weather states are clear, cloudy, and rain in that order.
 const WEATHER_TRANSITION: Transition<3> =
@@ -130,7 +127,7 @@ struct Snapshot<'a> {
 }
 
 #[wasm_bindgen]
-pub struct Game {
+pub struct BattleGame {
     seed: u32,
     weather: u8,
     weather_probabilities: Distribution<3>,
@@ -140,7 +137,7 @@ pub struct Game {
 }
 
 #[wasm_bindgen]
-impl Game {
+impl BattleGame {
     /// Starters are separate from wild encounters and saved captures (IDs 1 to 3).
     /// Weather IDs 0, 1, and 2 mean clear, cloudy, and rain. Unknown IDs start clear.
     #[wasm_bindgen(constructor)]
@@ -294,7 +291,7 @@ impl Game {
     }
 }
 
-impl Game {
+impl BattleGame {
     fn battle_in_progress(&self) -> bool {
         self.battle
             .as_ref()
@@ -321,7 +318,7 @@ mod tests {
 
     #[test]
     fn trainer_can_be_won_and_new_encounter_resets() {
-        let mut game = Game::new(0, 0, vec![]);
+        let mut game = BattleGame::new(0, 0, vec![]);
         assert_eq!(read(game.snapshot())["encounter"], Value::Null);
         assert!(game.begin(0));
         let before = read(game.snapshot());
@@ -358,7 +355,7 @@ mod tests {
 
     #[test]
     fn two_starters_are_available_without_captures() {
-        let mut game = Game::new(0, 0, vec![]);
+        let mut game = BattleGame::new(0, 0, vec![]);
         let initial = read(game.snapshot());
         assert_eq!(initial["starters"], json!([0, 4]));
         assert_eq!(initial["catches"], json!([]));
@@ -373,7 +370,7 @@ mod tests {
 
     #[test]
     fn enemy_samples_from_the_distribution_after_advancing() {
-        let mut game = Game::new(1500, 0, vec![]);
+        let mut game = BattleGame::new(1500, 0, vec![]);
         assert!(game.begin(0));
         assert_eq!(read(game.snapshot())["probabilities"], json!([1.0, 0.0]));
         let first = read(game.act("attack"));
@@ -387,7 +384,7 @@ mod tests {
 
     #[test]
     fn guarding_halves_damage_but_can_still_lose() {
-        let mut game = Game::new(0, 0, vec![]);
+        let mut game = BattleGame::new(0, 0, vec![]);
         assert!(game.begin(0));
         let first = read(game.act("guard"));
         assert_eq!(first["player_hp"], 31);
@@ -404,7 +401,7 @@ mod tests {
 
     #[test]
     fn captures_half_hp_wild_and_can_use_it_in_next_encounter() {
-        let mut game = Game::new(0, 0, vec![]);
+        let mut game = BattleGame::new(0, 0, vec![]);
         assert!(!game.select_slime(1));
         assert!(game.begin(1));
         let too_early = read(game.act("capture"));
@@ -426,7 +423,7 @@ mod tests {
 
     #[test]
     fn weather_samples_from_the_current_state_and_catches_are_normalized() {
-        let mut game = Game::new(0, 2, vec![0, 2, 2, 1, 4]);
+        let mut game = BattleGame::new(0, 2, vec![0, 2, 2, 1, 4]);
         let initial = read(game.snapshot());
         assert_eq!(initial["catches"], json!([2, 1]));
         assert_eq!(initial["weather_probabilities"], json!([0.0, 0.0, 1.0]));

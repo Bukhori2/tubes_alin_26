@@ -1,12 +1,8 @@
-mod basis;
-mod linalg;
-mod tower;
-mod vector_items;
-
-use linalg::Vec2;
+use crate::basis;
+use crate::linalg::Vec2;
+use crate::tower::{MAP_COLUMNS, MAP_ID, MAP_ROWS};
+use crate::vector_items::VECTOR_ITEMS;
 use serde::{Deserialize, Serialize};
-use tower::{MAP_COLUMNS, MAP_ID, MAP_ROWS};
-use vector_items::VECTOR_ITEMS;
 use wasm_bindgen::prelude::*;
 
 const WIDTH: usize = 240;
@@ -67,7 +63,7 @@ struct InventoryItem {
 }
 
 #[wasm_bindgen]
-pub struct GameEngine {
+pub struct BridgeEngine {
     buffer: Vec<u8>,
     player_pos: Vec2,
     player_vel: Vec2,
@@ -79,7 +75,7 @@ pub struct GameEngine {
 }
 
 #[wasm_bindgen]
-impl GameEngine {
+impl BridgeEngine {
     #[wasm_bindgen(constructor)]
     pub fn new(pos_x: f32, pos_y: f32, bridge_open: Option<bool>) -> Self {
         let bridge_open = bridge_open.unwrap_or(false);
@@ -412,7 +408,7 @@ mod bridge_tests {
 
     #[test]
     fn bridge_requires_collected_vectors_and_correct_coordinates() {
-        let mut game = GameEngine::new(48.0, 96.0, None);
+        let mut game = BridgeEngine::new(48.0, 96.0, None);
         for &(x, y) in &PICKUP_POSITIONS {
             assert!(!game.hits_wall(x, y), "Item terhalang pada ({x}, {y})");
         }
@@ -452,13 +448,13 @@ mod bridge_tests {
             }
         }
         assert!(game.hits_wall(216.0, BRIDGE_Y + (BRIDGE_WIDTH * 16) as f32));
-        let resumed = GameEngine::new(208.0, BRIDGE_Y + 16.0, Some(true));
+        let resumed = BridgeEngine::new(208.0, BRIDGE_Y + 16.0, Some(true));
         assert_eq!(resumed.player_pos, Vec2::new(208.0, BRIDGE_Y + 16.0));
     }
 
     #[test]
     fn moss_monsters_are_on_walkable_bridge_floor_tiles() {
-        let game = GameEngine::new(32.0, 112.0, None);
+        let game = BridgeEngine::new(32.0, 112.0, None);
         for (x, y) in MOSS_MONSTER_POSITIONS {
             let (x, y) = (x as f32, y as f32);
             assert!(!game.hits_wall(x, y));
