@@ -10,11 +10,15 @@ pub mod error;
 pub mod gauss;
 pub mod markov;
 pub mod matrix;
+pub mod spaces;
+pub mod vector_space;
 
 pub use error::LinalgError;
 pub use gauss::Solution;
 pub use markov::{AbsorbingChain, MarkovChain};
 pub use matrix::Matrix;
+pub use spaces::{Poly, RVec};
+pub use vector_space::{FiniteDim, InnerProduct, VectorSpace};
 
 /// Toleransi numerik bawaan untuk perbandingan `f64`.
 pub const EPS: f64 = 1e-9;
