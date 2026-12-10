@@ -126,6 +126,8 @@
     <div id="hud">
       <div id="hud-top-left">
         <div class="panel" id="clock">Hari 1 · Pagi</div>
+        <div class="panel">Koin: <span id="hud-coins">0</span></div>
+        <div class="panel" id="hud-quest">Quest · -</div>
         <div class="panel">
           <div class="hp-row">
             <span>NYAWA</span>
@@ -202,6 +204,8 @@
       crystal: document.getElementById('inv-crystal'),
       potion: document.getElementById('inv-potion'),
       seeds: document.getElementById('inv-seeds'),
+      coins: document.getElementById('hud-coins'),
+      quest: document.getElementById('hud-quest'),
       prompt: document.getElementById('prompt'),
       toast: document.getElementById('toast'),
       saveBtn: document.getElementById('btn-save'),
@@ -297,6 +301,8 @@
       ui.crystal.textContent = engine.get_crystal();
       ui.potion.textContent = engine.get_potion();
       ui.seeds.textContent = engine.get_seeds();
+      ui.coins.textContent = engine.get_coins();
+      ui.quest.textContent = `Quest · ${engine.get_quest_summary()}`;
 
       const prompt = engine.get_prompt();
       ui.prompt.style.display = prompt ? 'block' : 'none';

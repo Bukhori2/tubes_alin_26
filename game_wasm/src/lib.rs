@@ -11,6 +11,7 @@ mod render;
 mod river;
 mod save;
 mod scene;
+mod systems;
 mod tuning;
 mod weather;
 mod wind;
@@ -127,6 +128,34 @@ impl GameEngine {
 
     pub fn get_potion(&self) -> i32 {
         self.world.state.potion
+    }
+
+    // -------------------------------------------------------------- sistem RPG
+
+    pub fn get_coins(&self) -> i32 {
+        self.world.coins
+    }
+
+    pub fn get_quest_summary(&self) -> String {
+        self.world.quests.active_summary()
+    }
+
+    /// Inventori sebagai JSON `[{id, count}, ...]`.
+    pub fn get_inventory_json(&self) -> String {
+        serde_json::to_string(&self.world.inventory).unwrap_or_default()
+    }
+
+    /// Equipment aktif sebagai JSON `{weapon, armor, accessory}`.
+    pub fn get_equipment_json(&self) -> String {
+        serde_json::to_string(&self.world.equipment).unwrap_or_default()
+    }
+
+    /// Pasang item dari inventori ke slot equipment-nya.
+    pub fn equip_item(&mut self, id: &str) -> bool {
+        self.world
+            .equipment
+            .equip(id, &mut self.world.inventory)
+            .is_ok()
     }
 
     pub fn get_day(&self) -> u32 {
