@@ -1,0 +1,32 @@
+{
+  "command": ["C:\\Users\\muham\\AppData\\Roaming\\Python\\Python314\\Scripts\\uv.exe", "run", "-m", "aseprite_mcp"],
+  "cwd": "C:\\Users\\muham\\Downloads\\aseprite-mcp",
+  "env": {
+    "ASEPRITE_PATH": "C:\\Users\\muham\\Downloads\\aseprite\\build\\bin\\aseprite.exe"
+  },
+  "steps": [
+    {
+      "tool": "create_canvas",
+      "args": { "width": 64, "height": 64, "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_work.aseprite" }
+    },
+    {
+      "tool": "import_image_as_layer",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_work.aseprite",
+        "image_path": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_ref_48.png",
+        "layer_name": "REF",
+        "x": 8,
+        "y": 6
+      }
+    },
+    {
+      "tool": "read_rows",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_work.aseprite",
+        "x": 8, "y": 6, "width": 48, "height": 51,
+        "layer_name": "REF"
+      },
+      "maxChars": 8000
+    }
+  ]
+}

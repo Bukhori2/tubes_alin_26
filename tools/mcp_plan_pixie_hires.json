@@ -1,0 +1,58 @@
+{
+  "command": ["C:\\Users\\muham\\AppData\\Roaming\\Python\\Python314\\Scripts\\uv.exe", "run", "-m", "aseprite_mcp"],
+  "cwd": "C:\\Users\\muham\\Downloads\\aseprite-mcp",
+  "env": {
+    "ASEPRITE_PATH": "C:\\Users\\muham\\Downloads\\aseprite\\build\\bin\\aseprite.exe"
+  },
+  "steps": [
+    {
+      "tool": "create_canvas",
+      "args": { "width": 128, "height": 137, "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_hires.aseprite" }
+    },
+    {
+      "tool": "import_image_as_layer",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_hires.aseprite",
+        "image_path": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_ref_128.png",
+        "layer_name": "PIXEL_128",
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "tool": "export_sprite",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_hires.aseprite",
+        "output_filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_hires.png",
+        "format": "png"
+      }
+    },
+    {
+      "tool": "create_canvas",
+      "args": { "width": 192, "height": 206, "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_hires_192.aseprite" }
+    },
+    {
+      "tool": "import_image_as_layer",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_hires_192.aseprite",
+        "image_path": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_ref_192.png",
+        "layer_name": "PIXEL_192",
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "tool": "export_sprite",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_hires_192.aseprite",
+        "output_filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_hires_192.png",
+        "format": "png"
+      }
+    },
+    {
+      "tool": "get_sprite_info",
+      "args": { "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_hires.aseprite" },
+      "maxChars": 1200
+    }
+  ]
+}

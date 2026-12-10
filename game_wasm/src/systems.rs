@@ -284,7 +284,7 @@ impl QuestLog {
             if def.event != event || (def.target != "any" && def.target != target) {
                 continue;
             }
-            let mut index = match self.entries.iter().position(|entry| entry.id == def.id) {
+            let index = match self.entries.iter().position(|entry| entry.id == def.id) {
                 Some(index) => index,
                 None => {
                     self.entries.push(QuestProgress { id: def.id.to_string(), progress: 0, done: false });
@@ -338,6 +338,7 @@ pub const NPCS: &[NpcDef] = &[
     NpcDef { id: "mira", name: "Mira", faction: "Hollowmere", greeting: "Hasil panenmu selalu laku di kiosku.", x: 6.0, z: -4.0 },
     NpcDef { id: "toran", name: "Toran", faction: "Hollowmere", greeting: "Bawa kristal, aku akan menempa gear untukmu.", x: 13.0, z: -5.0 },
     NpcDef { id: "sela", name: "Sela", faction: "Kekaisaran", greeting: "Gerbang kedalaman tidak untuk orang sembarangan.", x: -10.0, z: 9.0 },
+    NpcDef { id: "nyx", name: "Nyx", faction: "Abbys", greeting: "Permukaan masih hangat... aku merindukannya.", x: -16.0, z: 3.0 },
 ];
 
 pub fn npc_def(id: &str) -> Option<&'static NpcDef> {

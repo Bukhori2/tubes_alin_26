@@ -1,0 +1,58 @@
+{
+  "command": ["C:\\Users\\muham\\AppData\\Roaming\\Python\\Python314\\Scripts\\uv.exe", "run", "-m", "aseprite_mcp"],
+  "cwd": "C:\\Users\\muham\\Downloads\\aseprite-mcp",
+  "env": {
+    "ASEPRITE_PATH": "C:\\Users\\muham\\Downloads\\aseprite\\build\\bin\\aseprite.exe"
+  },
+  "steps": [
+    {
+      "tool": "create_canvas",
+      "args": { "width": 256, "height": 274, "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_hires_256.aseprite" }
+    },
+    {
+      "tool": "import_image_as_layer",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_hires_256.aseprite",
+        "image_path": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_ref_256.png",
+        "layer_name": "PIXEL_256",
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "tool": "export_sprite",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_hires_256.aseprite",
+        "output_filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_hires_256.png",
+        "format": "png"
+      }
+    },
+    {
+      "tool": "create_canvas",
+      "args": { "width": 384, "height": 412, "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_hires_384.aseprite" }
+    },
+    {
+      "tool": "import_image_as_layer",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_hires_384.aseprite",
+        "image_path": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_ref_384.png",
+        "layer_name": "PIXEL_384",
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "tool": "export_sprite",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_hires_384.aseprite",
+        "output_filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_hires_384.png",
+        "format": "png"
+      }
+    },
+    {
+      "tool": "get_sprite_info",
+      "args": { "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_hires_384.aseprite" },
+      "maxChars": 1200
+    }
+  ]
+}

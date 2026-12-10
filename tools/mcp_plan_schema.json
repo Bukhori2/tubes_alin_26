@@ -1,0 +1,9 @@
+{
+  "command": ["C:\\Users\\muham\\AppData\\Roaming\\Python\\Python314\\Scripts\\uv.exe", "run", "-m", "aseprite_mcp"],
+  "cwd": "C:\\Users\\muham\\Downloads\\aseprite-mcp",
+  "env": {
+    "ASEPRITE_PATH": "C:\\Users\\muham\\Downloads\\aseprite\\build\\bin\\aseprite.exe"
+  },
+  "describe": ["create_canvas", "import_image_as_layer", "read_rows", "draw_rows", "view_sprite", "export_sprite", "set_palette"],
+  "steps": []
+}

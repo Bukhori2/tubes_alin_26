@@ -1,0 +1,100 @@
+{
+  "command": ["C:\\Users\\muham\\AppData\\Roaming\\Python\\Python314\\Scripts\\uv.exe", "run", "-m", "aseprite_mcp"],
+  "cwd": "C:\\Users\\muham\\Downloads\\aseprite-mcp",
+  "env": {
+    "ASEPRITE_PATH": "C:\\Users\\muham\\Downloads\\aseprite\\build\\bin\\aseprite.exe"
+  },
+  "steps": [
+    {
+      "tool": "create_canvas",
+      "args": { "width": 48, "height": 51, "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_clean.aseprite" }
+    },
+    {
+      "tool": "set_palette",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_clean.aseprite",
+        "colors": ["#1E1818", "#2A2222", "#3A2D2B", "#4A3835", "#554948", "#90827F"]
+      }
+    },
+    {
+      "tool": "draw_rows",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_clean.aseprite",
+        "layer_name": "Layer 1",
+        "frame_index": 1,
+        "x": 0,
+        "y": 0,
+        "legend": {
+          "A": "#2A2222", "B": "#1E1818", "C": "#3A2D2B", "D": "#554948",
+          "E": "#2A2222", "F": "#4A3835", "G": "#3A2D2B", "H": "#90827F", "I": "#3A2D2B"
+        },
+        "rows": [
+          "................................................",
+          "................................................",
+          "................................................",
+          "...........A....................................",
+          "........BABCD...................................",
+          "....EFAAEEAGD...................................",
+          "....EHGAAAAAB......GAAEF..EEAA...GEEEG....B.AB..",
+          "....EICCAEAABA.....FAAAD..GEABE..GAEAG...BAAHB..",
+          "....BBEEFDHDGB....ECAEAB..BEEAA..BAEEB..BAACAB..",
+          ".....BAFFD.DFI....EGFHFI..BAFDF..BAEAB..FDFIBB..",
+          "..C..IGFDH.DGGF...GIDHDGF.IGFHG..IBBBAF.CDDFGG..",
+          "....FAGIDD.HGGG...IIIHII..IAGGE..GIGGGF..IFIII..",
+          "....IIAFDHHDII....FIADAG..FIEEI..FFFFFF..EEAGF..",
+          "....GIIAGDDDII....GABEBA.GIBBBI.GGGFGGC..ABBII..",
+          "....GGIAGAGGIF....GBBABA..IBABI..GIIIIC..IBBIG..",
+          "....FGABBEDBAIFD...EFCCE..GAEE...GAAAI...AEAG...",
+          "...FGIBABBABBIGF....DDD....CDF....DCD.....DD....",
+          "....GFBAABBBAIF....GCFD....FDC....DFDF...GDD....",
+          "...FFGBBBABBBBG.....CEE....ECC....GAG....CGE....",
+          "...FGABBCHDDBA..................................",
+          "....GIBEDDDDBAG.................................",
+          "....CIAFDHDDGC.....EEAG...EA.A....A..E....I.AE..",
+          ".......DDHDDC.....AFAAB...DEABI...GAAE...BFAAE..",
+          ".......DHHFDG.....BGEAIB..BCAEA...BCAAB..BAIAA..",
+          "......CDDDCDF.....BAFHDF..BGFHF..BBFDDF..BAFHFG.",
+          "......FDDFDDC.....GGDHDG.FIGDHI..GGFHDG..GGDHFG.",
+          "......CDDDFDC.....IIIDI..GIIFIG..GIIDI...IIIFI..",
+          ".....GDDDDECD.....FIACE..FGBGE...FIBFA..FFIAE...",
+          "......DGEBAEE.....IBBAB..GIBBB..GGBBAB..FGBBBA..",
+          "....HHGDDDFGDHH...IAACE..CIEEE...GAECE..CIIEB...",
+          ".....HHHDDHHH......GGD....GCDF....CCD....CFCD...",
+          "...................CCDC...CFCDE..CFCDC...FDCDC..",
+          "...................DDCC...DDFGC...DCCG...DDDCE..",
+          "................................................",
+          "................................................",
+          "................................................",
+          "...A...A........EE.......A.....BAEB.....A...E...",
+          "..EDAEAD....GFBAAD...EFBEAF...EDAAAB....DEAAD...",
+          "..BAEAEBA...BFEAAB...BFEAAA...ABCBAAE..AAGAAB...",
+          "..BBGIFIB...BAEIIAE..BBGIIA...BBGFHFI..BBGIGIED.",
+          "..BAFD.DG...BIFDHFG..AAFDHFG..IIFFHIF..EIFDHDG..",
+          "..GIFD.FG..FIGDHHGG..GGFDHGG..IIFHHFI..GGFHHGG..",
+          "..GAGDDGI...IIFDGIC..GAGHFIG..FIIFGIG..GAIDGGI..",
+          ".FGIAFFAF..CGAEFBIF.FGAAGEIF..GIBAFAG.FGABABBE..",
+          ".FGAAEDBGF.GGBADBIC..GBBEEIC..FAABBBF..GBBEBAE..",
+          ".FGBBAEBI..CIBBEBE...GBABBA...GAAEBAI..GBAABAG..",
+          "................................................",
+          "................................................",
+          "................................................",
+          "................................................",
+          "................................................"
+        ]
+      }
+    },
+    {
+      "tool": "export_sprite",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_clean.aseprite",
+        "output_filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_clean.png",
+        "format": "png"
+      }
+    },
+    {
+      "tool": "get_sprite_info",
+      "args": { "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_clean.aseprite" },
+      "maxChars": 1500
+    }
+  ]
+}

@@ -1,0 +1,248 @@
+{
+  "command": [
+    "C:\\Users\\muham\\AppData\\Roaming\\Python\\Python314\\Scripts\\uv.exe",
+    "run",
+    "-m",
+    "aseprite_mcp"
+  ],
+  "cwd": "C:\\Users\\muham\\Downloads\\aseprite-mcp",
+  "env": {
+    "ASEPRITE_PATH": "C:\\Users\\muham\\Downloads\\aseprite\\build\\bin\\aseprite.exe"
+  },
+  "steps": [
+    {
+      "tool": "create_canvas",
+      "args": {
+        "width": 96,
+        "height": 112,
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_walk_ref.aseprite"
+      }
+    },
+    {
+      "tool": "import_image_as_layer",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_walk_ref.aseprite",
+        "image_path": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/frames/walkref/walk_01.png",
+        "layer_name": "WALK",
+        "frame_index": 1,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "tool": "add_frames",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_walk_ref.aseprite",
+        "count": 16
+      }
+    },
+    {
+      "tool": "import_image_as_layer",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_walk_ref.aseprite",
+        "image_path": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/frames/walkref/walk_02.png",
+        "layer_name": "WALK",
+        "frame_index": 2,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "tool": "import_image_as_layer",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_walk_ref.aseprite",
+        "image_path": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/frames/walkref/walk_03.png",
+        "layer_name": "WALK",
+        "frame_index": 3,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "tool": "import_image_as_layer",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_walk_ref.aseprite",
+        "image_path": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/frames/walkref/walk_04.png",
+        "layer_name": "WALK",
+        "frame_index": 4,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "tool": "import_image_as_layer",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_walk_ref.aseprite",
+        "image_path": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/frames/walkref/walk_05.png",
+        "layer_name": "WALK",
+        "frame_index": 5,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "tool": "import_image_as_layer",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_walk_ref.aseprite",
+        "image_path": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/frames/walkref/walk_06.png",
+        "layer_name": "WALK",
+        "frame_index": 6,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "tool": "import_image_as_layer",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_walk_ref.aseprite",
+        "image_path": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/frames/walkref/walk_07.png",
+        "layer_name": "WALK",
+        "frame_index": 7,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "tool": "import_image_as_layer",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_walk_ref.aseprite",
+        "image_path": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/frames/walkref/walk_08.png",
+        "layer_name": "WALK",
+        "frame_index": 8,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "tool": "import_image_as_layer",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_walk_ref.aseprite",
+        "image_path": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/frames/walkref/walk_09.png",
+        "layer_name": "WALK",
+        "frame_index": 9,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "tool": "import_image_as_layer",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_walk_ref.aseprite",
+        "image_path": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/frames/walkref/walk_10.png",
+        "layer_name": "WALK",
+        "frame_index": 10,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "tool": "import_image_as_layer",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_walk_ref.aseprite",
+        "image_path": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/frames/walkref/walk_11.png",
+        "layer_name": "WALK",
+        "frame_index": 11,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "tool": "import_image_as_layer",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_walk_ref.aseprite",
+        "image_path": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/frames/walkref/walk_12.png",
+        "layer_name": "WALK",
+        "frame_index": 12,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "tool": "import_image_as_layer",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_walk_ref.aseprite",
+        "image_path": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/frames/walkref/walk_13.png",
+        "layer_name": "WALK",
+        "frame_index": 13,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "tool": "import_image_as_layer",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_walk_ref.aseprite",
+        "image_path": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/frames/walkref/walk_14.png",
+        "layer_name": "WALK",
+        "frame_index": 14,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "tool": "import_image_as_layer",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_walk_ref.aseprite",
+        "image_path": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/frames/walkref/walk_15.png",
+        "layer_name": "WALK",
+        "frame_index": 15,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "tool": "import_image_as_layer",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_walk_ref.aseprite",
+        "image_path": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/frames/walkref/walk_16.png",
+        "layer_name": "WALK",
+        "frame_index": 16,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "tool": "import_image_as_layer",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_walk_ref.aseprite",
+        "image_path": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/frames/walkref/walk_17.png",
+        "layer_name": "WALK",
+        "frame_index": 17,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "tool": "set_frame_duration_all",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_walk_ref.aseprite",
+        "duration_ms": 125
+      }
+    },
+    {
+      "tool": "set_tag",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_walk_ref.aseprite",
+        "name": "walk",
+        "from_frame": 1,
+        "to_frame": 17
+      }
+    },
+    {
+      "tool": "export_animation",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_walk_ref.aseprite",
+        "output_filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_walk_ref_4x.gif",
+        "tag": "walk",
+        "scale": 4
+      }
+    },
+    {
+      "tool": "get_sprite_info",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_walk_ref.aseprite"
+      },
+      "maxChars": 900
+    }
+  ]
+}

@@ -1,0 +1,321 @@
+{
+  "command": [
+    "C:\\Users\\muham\\AppData\\Roaming\\Python\\Python314\\Scripts\\uv.exe",
+    "run",
+    "-m",
+    "aseprite_mcp"
+  ],
+  "cwd": "C:\\Users\\muham\\Downloads\\aseprite-mcp",
+  "env": {
+    "ASEPRITE_PATH": "C:\\Users\\muham\\Downloads\\aseprite\\build\\bin\\aseprite.exe"
+  },
+  "steps": [
+    {
+      "tool": "create_canvas",
+      "args": {
+        "width": 64,
+        "height": 108,
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_idle_smooth.aseprite"
+      }
+    },
+    {
+      "tool": "import_image_as_layer",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_idle_smooth.aseprite",
+        "image_path": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/frames/ten/idle_01.png",
+        "layer_name": "IDLE",
+        "frame_index": 1,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "tool": "add_frames",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_idle_smooth.aseprite",
+        "count": 9
+      }
+    },
+    {
+      "tool": "import_image_as_layer",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_idle_smooth.aseprite",
+        "image_path": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/frames/ten/idle_02.png",
+        "layer_name": "IDLE",
+        "frame_index": 2,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "tool": "import_image_as_layer",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_idle_smooth.aseprite",
+        "image_path": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/frames/ten/idle_03.png",
+        "layer_name": "IDLE",
+        "frame_index": 3,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "tool": "import_image_as_layer",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_idle_smooth.aseprite",
+        "image_path": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/frames/ten/idle_04.png",
+        "layer_name": "IDLE",
+        "frame_index": 4,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "tool": "import_image_as_layer",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_idle_smooth.aseprite",
+        "image_path": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/frames/ten/idle_05.png",
+        "layer_name": "IDLE",
+        "frame_index": 5,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "tool": "import_image_as_layer",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_idle_smooth.aseprite",
+        "image_path": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/frames/ten/idle_06.png",
+        "layer_name": "IDLE",
+        "frame_index": 6,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "tool": "import_image_as_layer",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_idle_smooth.aseprite",
+        "image_path": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/frames/ten/idle_07.png",
+        "layer_name": "IDLE",
+        "frame_index": 7,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "tool": "import_image_as_layer",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_idle_smooth.aseprite",
+        "image_path": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/frames/ten/idle_08.png",
+        "layer_name": "IDLE",
+        "frame_index": 8,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "tool": "import_image_as_layer",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_idle_smooth.aseprite",
+        "image_path": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/frames/ten/idle_09.png",
+        "layer_name": "IDLE",
+        "frame_index": 9,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "tool": "import_image_as_layer",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_idle_smooth.aseprite",
+        "image_path": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/frames/ten/idle_10.png",
+        "layer_name": "IDLE",
+        "frame_index": 10,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "tool": "set_frame_duration_all",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_idle_smooth.aseprite",
+        "duration_ms": 120
+      }
+    },
+    {
+      "tool": "set_tag",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_idle_smooth.aseprite",
+        "name": "idle",
+        "from_frame": 1,
+        "to_frame": 10
+      }
+    },
+    {
+      "tool": "export_animation",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_idle_smooth.aseprite",
+        "output_filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_idle_smooth_4x.gif",
+        "tag": "idle",
+        "scale": 4
+      }
+    },
+    {
+      "tool": "create_canvas",
+      "args": {
+        "width": 64,
+        "height": 108,
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_walk_smooth.aseprite"
+      }
+    },
+    {
+      "tool": "import_image_as_layer",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_walk_smooth.aseprite",
+        "image_path": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/frames/ten/walk_01.png",
+        "layer_name": "WALK",
+        "frame_index": 1,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "tool": "add_frames",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_walk_smooth.aseprite",
+        "count": 9
+      }
+    },
+    {
+      "tool": "import_image_as_layer",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_walk_smooth.aseprite",
+        "image_path": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/frames/ten/walk_02.png",
+        "layer_name": "WALK",
+        "frame_index": 2,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "tool": "import_image_as_layer",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_walk_smooth.aseprite",
+        "image_path": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/frames/ten/walk_03.png",
+        "layer_name": "WALK",
+        "frame_index": 3,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "tool": "import_image_as_layer",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_walk_smooth.aseprite",
+        "image_path": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/frames/ten/walk_04.png",
+        "layer_name": "WALK",
+        "frame_index": 4,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "tool": "import_image_as_layer",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_walk_smooth.aseprite",
+        "image_path": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/frames/ten/walk_05.png",
+        "layer_name": "WALK",
+        "frame_index": 5,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "tool": "import_image_as_layer",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_walk_smooth.aseprite",
+        "image_path": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/frames/ten/walk_06.png",
+        "layer_name": "WALK",
+        "frame_index": 6,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "tool": "import_image_as_layer",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_walk_smooth.aseprite",
+        "image_path": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/frames/ten/walk_07.png",
+        "layer_name": "WALK",
+        "frame_index": 7,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "tool": "import_image_as_layer",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_walk_smooth.aseprite",
+        "image_path": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/frames/ten/walk_08.png",
+        "layer_name": "WALK",
+        "frame_index": 8,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "tool": "import_image_as_layer",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_walk_smooth.aseprite",
+        "image_path": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/frames/ten/walk_09.png",
+        "layer_name": "WALK",
+        "frame_index": 9,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "tool": "import_image_as_layer",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_walk_smooth.aseprite",
+        "image_path": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/frames/ten/walk_10.png",
+        "layer_name": "WALK",
+        "frame_index": 10,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "tool": "set_frame_duration_all",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_walk_smooth.aseprite",
+        "duration_ms": 80
+      }
+    },
+    {
+      "tool": "set_tag",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_walk_smooth.aseprite",
+        "name": "walk",
+        "from_frame": 1,
+        "to_frame": 10
+      }
+    },
+    {
+      "tool": "export_animation",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_walk_smooth.aseprite",
+        "output_filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_walk_smooth_4x.gif",
+        "tag": "walk",
+        "scale": 4
+      }
+    },
+    {
+      "tool": "get_sprite_info",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_idle_smooth.aseprite"
+      },
+      "maxChars": 900
+    }
+  ]
+}

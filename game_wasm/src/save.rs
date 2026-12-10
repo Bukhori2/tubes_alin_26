@@ -2,9 +2,10 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::depth::Ending;
 use crate::systems::{Equipment, Inventory, QuestLog, Relations};
 
-pub const SAVE_VERSION: u32 = 2;
+pub const SAVE_VERSION: u32 = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PlotSave {
@@ -37,6 +38,12 @@ pub struct SaveState {
     pub equipment: Equipment,
     pub quests: QuestLog,
     pub relations: Relations,
+    // --- v3: kedalaman, gerbang eigen, ending ---
+    pub depth: usize,
+    pub cleared: [bool; 5],
+    pub ending: Ending,
+    pub gate_open: bool,
+    pub gate_attempt: usize,
 }
 
 impl Default for SaveState {
@@ -60,6 +67,11 @@ impl Default for SaveState {
             equipment: Equipment::default(),
             quests: QuestLog::new(),
             relations: Relations::default(),
+            depth: 0,
+            cleared: [false; 5],
+            ending: Ending::None,
+            gate_open: false,
+            gate_attempt: 0,
         }
     }
 }

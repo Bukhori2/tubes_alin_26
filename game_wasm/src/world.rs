@@ -8,13 +8,15 @@ use std::cell::Cell;
 use linalg::RVec;
 
 use crate::bridge::{Bridge, BridgeError};
+use crate::depth::{decide_ending, layer, Ending, FINAL_DEPTH};
 use crate::dungeon::{DungeonMap, STATE_HOME, STATE_NAMES, STATE_STAIRS, STATE_TRAP};
+use crate::gate::EigenGate;
 use crate::math::Vec2;
 use crate::river::{River, BRIDGE_Z, WASH_OUT_SECS};
 use crate::save::{PlotSave, SaveState, SAVE_VERSION};
 use crate::systems::{
     item_def, npc_def, recipes_at, Equipment, Inventory, QuestEvent, QuestLog, Relations, Station,
-    NPCS,
+    NPCS, RECIPES,
 };
 use crate::tuning::{TuningReport, TuningTable};
 use crate::weather::Weather;
@@ -46,7 +48,6 @@ pub const PLAYER_SPEED: f32 = 7.0;
 pub const ATTACK_RANGE: f32 = 3.2;
 pub const ATTACK_CD: f32 = 0.45;
 pub const ATTACK_DAMAGE: i32 = 2;
-pub const ENEMY_HP: i32 = 3;
 pub const CHASE_RANGE: f32 = 10.0;
 pub const CHASE_SPEED: f32 = 2.4;
 pub const WANDER_SPEED: f32 = 0.8;
@@ -73,6 +74,10 @@ pub const INTERACT_NPC_RANGE: f32 = 2.2;
 pub const WORKBENCH_POS: (f32, f32) = (HOUSE_X + 2.5, HOUSE_Z + 2.0);
 pub const FURNACE_POS: (f32, f32) = (HOUSE_X - 2.5, HOUSE_Z + 2.0);
 pub const ALTAR_POS: (f32, f32) = (PORTAL_X + 4.0, PORTAL_Z - 2.0);
+
+/// Posisi Gerbang Eigen (di uji dengan tombol T).
+pub const GATE_POS: (f32, f32) = (PORTAL_X - 5.0, PORTAL_Z + 3.0);
+pub const GATE_RANGE: f32 = 3.0;
 
 pub const BTN_UP: u8 = 1 << 0;
 pub const BTN_DOWN: u8 = 1 << 1;
@@ -120,6 +125,7 @@ pub struct Enemy {
     pub wander: Vec2,
     pub wander_timer: f32,
     pub from_wave: bool,
+    pub boss: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -149,6 +155,11 @@ pub struct World {
     pub equipment: Equipment,
     pub quests: QuestLog,
     pub relations: Relations,
+    // --- kedalaman, gerbang eigen, ending ---
+    pub depth: usize,
+    pub cleared: [bool; 5],
+    pub ending: Ending,
+    pub gate: EigenGate,
     pub cam_yaw: f32,
     pub zoom: f32,
     pub input_mask: u8,
@@ -213,6 +224,10 @@ impl World {
             equipment: Equipment::default(),
             quests: QuestLog::new(),
             relations: Relations::default(),
+            depth: 0,
+            cleared: [false; 5],
+            ending: Ending::None,
+            gate: EigenGate::new(),
             cam_yaw: 0.0,
             zoom: 1.0,
             input_mask: 0,
@@ -533,13 +548,28 @@ impl World {
     }
 
     fn can_afford(&self, recipe: &crate::systems::Recipe) -> bool {
-        recipe.cost.iter().all(|(id, amount)| match *id {
-            "coins" => self.coins >= *amount,
-            "wheat" => self.state.wheat >= *amount,
-            "crystal" => self.state.crystal >= *amount,
-            "seeds" => self.state.seeds >= *amount,
-            _ => self.inventory.count(id) >= *amount,
-        })
+        recipe.cost.iter().all(|(id, amount)| self.have_count(id) >= *amount)
+    }
+
+    /// Jumlah bahan yang dimiliki (wallet kebun atau inventori).
+    pub fn have_count(&self, id: &str) -> i32 {
+        match id {
+            "coins" => self.coins,
+            "wheat" => self.state.wheat,
+            "crystal" => self.state.crystal,
+            "seeds" => self.state.seeds,
+            _ => self.inventory.count(id),
+        }
+    }
+
+    /// Apakah pemain cukup dekat dengan stasiun tertentu?
+    pub fn near_station(&self, station: Station) -> bool {
+        let (x, z) = match station {
+            Station::Workbench => WORKBENCH_POS,
+            Station::Furnace => FURNACE_POS,
+            Station::Altar => ALTAR_POS,
+        };
+        Vec2::new(x, z).distance_to(self.player.pos) < INTERACT_STATION_RANGE
     }
 
     fn pay(&mut self, recipe: &crate::systems::Recipe) {
@@ -586,11 +616,28 @@ impl World {
             self.toast(&format!("Bahan tidak cukup di {}.", station.label()));
             return;
         };
+        self.craft_recipe(recipe.id);
+    }
+
+    /// Craft berdasarkan id resep; harus berada di dekat stasiunnya.
+    pub fn craft_recipe(&mut self, id: &str) -> bool {
+        let Some(recipe) = RECIPES.iter().find(|recipe| recipe.id == id) else {
+            return false;
+        };
+        if !self.near_station(recipe.station) {
+            self.toast(&format!("Dekati {} untuk membuat ini.", recipe.station.label()));
+            return false;
+        }
+        if !self.can_afford(recipe) {
+            self.toast("Bahan tidak cukup.");
+            return false;
+        }
         self.pay(recipe);
         let name = item_def(recipe.output).map(|def| def.name).unwrap_or(recipe.output);
         self.grant(recipe.output, recipe.output_count);
-        self.toast(&format!("{} dibuat: {} x{}", station.label(), name, recipe.output_count));
+        self.toast(&format!("{} dibuat: {} x{}", recipe.station.label(), name, recipe.output_count));
         self.record_quest(QuestEvent::Craft, "any", 1);
+        true
     }
 
     pub fn talk_to(&mut self, npc_id: &str) {
@@ -657,12 +704,17 @@ impl World {
                 in_river: 0.0,
             });
             self.record_quest(QuestEvent::Kill, "slime", 1);
-            if enemy.from_wave {
+            if enemy.boss {
+                self.defeat_boss();
+            } else if enemy.from_wave {
                 let remaining = self.enemies.iter().filter(|e| e.from_wave).count();
                 if remaining == 0 && self.state.wave_active {
                     self.state.wave_active = false;
                     self.state.crystal += 3;
                     self.toast("Gelombang selesai! +3 kristal.");
+                    if !self.cleared[self.depth] && !self.has_boss() {
+                        self.spawn_boss();
+                    }
                 }
             }
         }
@@ -716,8 +768,12 @@ impl World {
     /// Setel Meja Tuning di dekat rumah (tombol T): target acak dibulatkan
     /// -3..=3, lalu kombinasi bahan terbaik dihitung otomatis.
     pub fn tune(&mut self) {
+        if Vec2::new(GATE_POS.0, GATE_POS.1).distance_to(self.player.pos) < GATE_RANGE {
+            self.test_gate();
+            return;
+        }
         if Vec2::new(HOUSE_X, HOUSE_Z).distance_to(self.player.pos) >= TUNE_RANGE {
-            self.toast("Meja Tuning ada di dekat rumah.");
+            self.toast("Meja Tuning ada di dekat rumah; Gerbang Eigen di tepi portal.");
             return;
         }
         let target = RVec([
@@ -758,16 +814,58 @@ impl World {
     }
 
     fn spawn_slime(&mut self, x: f32, z: f32, from_wave: bool) {
+        let hp = layer(self.depth).enemy_hp;
         self.enemies.push(Enemy {
             x,
             z,
-            hp: ENEMY_HP,
+            hp,
             atk_cd: 0.0,
             hit_flash: 0.0,
             wander: Vec2::new(1.0, 0.0),
             wander_timer: 0.0,
             from_wave,
+            boss: false,
         });
+    }
+
+    fn spawn_boss(&mut self) {
+        let boss = layer(self.depth);
+        self.enemies.push(Enemy {
+            x: PORTAL_X,
+            z: PORTAL_Z,
+            hp: boss.boss_hp,
+            atk_cd: 0.0,
+            hit_flash: 0.0,
+            wander: Vec2::new(1.0, 0.0),
+            wander_timer: 0.0,
+            from_wave: false,
+            boss: true,
+        });
+        self.toast(&format!("BOSS muncul: {}!", boss.boss_name));
+    }
+
+    fn has_boss(&self) -> bool {
+        self.enemies.iter().any(|enemy| enemy.boss)
+    }
+
+    /// Boss lapisan ini dikalahkan: hadiah, buka lapisan berikutnya, atau ending.
+    fn defeat_boss(&mut self) {
+        let boss = layer(self.depth);
+        self.state.crystal += boss.reward_crystal;
+        self.cleared[self.depth] = true;
+        if self.depth >= FINAL_DEPTH {
+            let abbys = self.relations.get("nyx");
+            let empire = self.relations.get("sela");
+            self.ending = decide_ending(abbys, empire);
+            self.toast(&format!("Rootwarden tumbang. Ending: {}", self.ending.label()));
+        } else {
+            self.depth += 1;
+            let next = layer(self.depth);
+            self.toast(&format!(
+                "{} dikalahkan! +{} kristal · {} terbuka.",
+                boss.boss_name, boss.reward_crystal, next.name
+            ));
+        }
     }
 
     fn damage_player(&mut self, amount: i32) {
@@ -833,6 +931,9 @@ impl World {
         if self.near_bridge() && !self.bridge.open {
             return "E · Bangun jembatan resonansi".to_string();
         }
+        if Vec2::new(GATE_POS.0, GATE_POS.1).distance_to(self.player.pos) < GATE_RANGE {
+            return "T · Uji vektor Gerbang Eigen".to_string();
+        }
         if let Some(station) = self.nearest_station() {
             return format!("E · Craft di {}", station.label());
         }
@@ -847,6 +948,22 @@ impl World {
     /// Apakah pemain berada di dekat titik jembatan (dari tepi mana pun).
     pub fn near_bridge(&self) -> bool {
         Vec2::new(self.river.center_x, BRIDGE_Z).distance_to(self.player.pos) < 4.5
+    }
+
+    /// Uji vektor berikutnya di Gerbang Eigen; vektor eigen membuka gerbang.
+    fn test_gate(&mut self) {
+        if self.gate.open {
+            self.toast("Gerbang Eigen sudah terbuka.");
+            return;
+        }
+        let (vector, correct) = self.gate.try_next();
+        let label = format!("({}, {})", vector[0], vector[1]);
+        if correct {
+            self.state.crystal += 2;
+            self.toast(&format!("Vektor {label} sejajar eigen → gerbang terbuka! Kristal +2."));
+        } else {
+            self.toast(&format!("Vektor {label} bukan eigenvector. Tekan T untuk mencoba lagi."));
+        }
     }
 
     /// Coba bangun jembatan; harus berada di dekat tepi sungai.
@@ -897,6 +1014,11 @@ impl World {
             equipment: self.equipment.clone(),
             quests: self.quests.clone(),
             relations: self.relations.clone(),
+            depth: self.depth,
+            cleared: self.cleared,
+            ending: self.ending,
+            gate_open: self.gate.open,
+            gate_attempt: self.gate.attempt,
         }
     }
 
@@ -941,6 +1063,12 @@ impl World {
             self.quests = QuestLog::new();
         }
         self.relations = save.relations.clone();
+        self.depth = save.depth.min(FINAL_DEPTH);
+        self.cleared = save.cleared;
+        self.ending = save.ending;
+        self.gate = EigenGate::new();
+        self.gate.open = save.gate_open;
+        self.gate.attempt = save.gate_attempt;
         self.enemies.clear();
         self.drops.clear();
     }
@@ -1022,8 +1150,8 @@ mod tests {
         assert_eq!(world.enemies.len(), 3);
 
         let before = world.state.crystal;
-        // Habisi semua slime gelombang.
-        while !world.enemies.is_empty() {
+        // Habisi tiga slime gelombang; boss menyusul setelah gelombang selesai.
+        for _ in 0..3 {
             world.player.attack_cd = 0.0;
             world.player.pos = Vec2::new(world.enemies[0].x, world.enemies[0].z);
             world.enemies[0].hp = 1;
@@ -1031,6 +1159,39 @@ mod tests {
         }
         assert!(!world.state.wave_active);
         assert_eq!(world.state.crystal, before + 3);
+        assert!(world.enemies.iter().any(|enemy| enemy.boss), "boss muncul setelah gelombang");
+    }
+
+    #[test]
+    fn boss_membuka_lapisan_dan_boss_terakhir_menentukan_ending() {
+        let mut world = World::new();
+        world.spawn_boss();
+        world.player.attack_cd = 0.0;
+        world.player.pos = Vec2::new(world.enemies[0].x, world.enemies[0].z);
+        world.enemies[0].hp = 1;
+        world.attack();
+        assert!(world.cleared[0]);
+        assert_eq!(world.depth, 1);
+
+        world.depth = FINAL_DEPTH;
+        world.relations.add("nyx", 4);
+        world.spawn_boss();
+        world.player.attack_cd = 0.0;
+        world.player.pos = Vec2::new(world.enemies[0].x, world.enemies[0].z);
+        world.enemies[0].hp = 1;
+        world.attack();
+        assert_eq!(world.ending, Ending::Reconnect);
+    }
+
+    #[test]
+    fn gerbang_eigen_terbuka_dengan_vektor_eigen() {
+        let mut world = World::new();
+        world.player.pos = Vec2::new(GATE_POS.0, GATE_POS.1);
+        assert!(world.prompt().contains("Gerbang Eigen"));
+        let before = world.state.crystal;
+        world.tune(); // kandidat pertama (1,1) adalah eigenvector
+        assert!(world.gate.open);
+        assert_eq!(world.state.crystal, before + 2);
     }
 
     #[test]
