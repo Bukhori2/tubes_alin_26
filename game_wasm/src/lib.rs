@@ -8,6 +8,7 @@ mod math;
 mod render;
 mod save;
 mod scene;
+mod weather;
 mod world;
 
 use assets::Assets;

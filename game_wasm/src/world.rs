@@ -7,6 +7,7 @@ use std::cell::Cell;
 
 use crate::math::Vec2;
 use crate::save::{PlotSave, SaveState, SAVE_VERSION};
+use crate::weather::Weather;
 
 pub const WORLD_LIMIT: f32 = 38.0;
 pub const DAY_LENGTH: f32 = 120.0;
@@ -107,6 +108,7 @@ pub struct World {
     pub plots: Vec<Plot>,
     pub enemies: Vec<Enemy>,
     pub drops: Vec<Drop>,
+    pub weather: Weather,
     pub cam_yaw: f32,
     pub zoom: f32,
     pub input_mask: u8,
@@ -159,6 +161,7 @@ impl World {
             plots,
             enemies: Vec::new(),
             drops: Vec::new(),
+            weather: Weather::new(),
             cam_yaw: 0.0,
             zoom: 1.0,
             input_mask: 0,
@@ -227,7 +230,45 @@ impl World {
     }
 
     pub fn clock_label(&self) -> String {
-        format!("Hari {} · {}", self.state.day, self.time_label())
+        format!(
+            "Hari {} · {} · {}",
+            self.state.day,
+            self.time_label(),
+            self.weather.state().name()
+        )
+    }
+
+    /// Majukan jam dunia sebesar `fraction` hari; cuaca maju tiap pergantian hari.
+    fn advance_time(&mut self, fraction: f32) {
+        if !fraction.is_finite() || fraction <= 0.0 {
+            return;
+        }
+        self.state.time_of_day += fraction;
+        let days = self.state.time_of_day.floor();
+        if days > 0.0 {
+            self.state.time_of_day -= days;
+            self.state.day += days as u32;
+            for _ in 0..(days as u32).min(100) {
+                let u = self.rng_next();
+                self.weather.advance(u);
+            }
+        }
+    }
+
+    /// Kualitas perawatan kebun 0..1: rata-rata pertumbuhan petak yang ditanami.
+    pub fn garden_care(&self) -> f32 {
+        let total: f32 = self
+            .plots
+            .iter()
+            .map(|plot| {
+                if plot.planted {
+                    (plot.stage as f32 + 1.0) / 4.0
+                } else {
+                    0.0
+                }
+            })
+            .sum();
+        total / PLOT_COUNT as f32
     }
 
     // ------------------------------------------------------------- update
@@ -239,12 +280,9 @@ impl World {
         let dt = dt.min(0.1);
         self.elapsed += dt;
 
-        // Waktu dunia.
-        self.state.time_of_day += dt / DAY_LENGTH;
-        if self.state.time_of_day >= 1.0 {
-            self.state.time_of_day -= 1.0;
-            self.state.day += 1;
-        }
+        // Waktu dunia (dan cuaca saat hari berganti).
+        self.weather.set_care(self.garden_care());
+        self.advance_time(dt / DAY_LENGTH);
 
         // Cooldown pemain dan efek.
         self.player.attack_cd = (self.player.attack_cd - dt).max(0.0);
@@ -263,12 +301,13 @@ impl World {
             self.player.anim_timer += dt;
         }
 
-        // Pertumbuhan tanaman.
+        // Pertumbuhan tanaman, dipercepat/diperlambat cuaca.
+        let growth = self.weather.growth_multiplier();
         for plot in &mut self.plots {
             if !plot.planted || plot.stage >= 3 {
                 continue;
             }
-            plot.timer += dt;
+            plot.timer += dt * growth;
             if plot.timer >= GROW_STAGE_SECS {
                 plot.timer = 0.0;
                 plot.stage += 1;
@@ -526,6 +565,7 @@ impl World {
             potion: self.state.potion,
             day: self.state.day,
             time_of_day: self.state.time_of_day,
+            weather: self.weather.state().index(),
             px: self.player.pos.x,
             pz: self.player.pos.y,
             plots: self
@@ -551,6 +591,7 @@ impl World {
         if save.time_of_day.is_finite() {
             self.state.time_of_day = save.time_of_day.rem_euclid(1.0);
         }
+        self.weather.set_state(save.weather);
         self.state.wave_active = false;
         self.player.pos = Vec2::new(
             if save.px.is_finite() { save.px } else { 0.0 },
@@ -741,6 +782,30 @@ mod tests {
         assert!(world.state.time_of_day < 1.0);
         assert_eq!(world.plots[0].stage, 3);
         assert_eq!(world.plots[0].timer, 0.0);
+    }
+
+    #[test]
+    fn cuaca_ikut_tersimpan_dan_mempengaruhi_tumbuh() {
+        let mut world = World::new();
+        world.weather.set_state(1); // Hujan
+        let json = serde_json::to_string(&world.save()).unwrap();
+        let restored: SaveState = serde_json::from_str(&json).unwrap();
+        let mut fresh = World::new();
+        fresh.load(&restored);
+        assert_eq!(fresh.weather.state().index(), 1);
+
+        // Hujan (×1.25) harus menumbuhkan tanaman lebih cepat daripada Badai (×0.5).
+        let mut rainy = World::new();
+        rainy.weather.set_state(1);
+        rainy.plots[0].planted = true;
+        rainy.update(1.0);
+        let rainy_timer = rainy.plots[0].timer;
+
+        let mut stormy = World::new();
+        stormy.weather.set_state(2);
+        stormy.plots[0].planted = true;
+        stormy.update(1.0);
+        assert!(rainy_timer > stormy.plots[0].timer);
     }
 
     #[test]
