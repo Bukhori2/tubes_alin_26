@@ -66,7 +66,6 @@ impl DungeonMap {
     }
 
     /// Ringkasan dari `start`; indeks di luar rentang dijepit ke state terakhir.
-    #[allow(dead_code)] // dipakai panel codex (Tahap 6)
     pub fn summary(&self, start: usize) -> Summary {
         let start = start.min(STATE_COUNT - 1);
         if let Some(position) = self.chain.transient().iter().position(|&s| s == start) {

@@ -14,6 +14,7 @@ mod weather;
 mod world;
 
 use assets::Assets;
+use linalg::FiniteDim;
 use render::{Canvas, VIEW_H, VIEW_W};
 use save::SaveState;
 use wasm_bindgen::prelude::*;
@@ -149,6 +150,37 @@ impl GameEngine {
         self.world.player.pos.y
     }
 
+    /// Ringkasan data aljabar linear (cuaca, ruang gema, Meja Tuning) sebagai JSON.
+    pub fn codex_json(&self) -> String {
+        let weather = &self.world.weather;
+        let dungeon = &self.world.dungeon;
+        let dungeon_summary = dungeon.summary(dungeon::STATE_GATE);
+        let tuning = &self.world.tuning;
+        let last = self.world.last_tuning.as_ref();
+        let json = serde_json::json!({
+            "weather": {
+                "state": weather.state().name(),
+                "matrix": matrix_rows(&weather.matrix()),
+                "stationary": weather.stationary(),
+            },
+            "dungeon": {
+                "matrix": matrix_rows(dungeon.matrix()),
+                "p_stairs": dungeon_summary.p_stairs,
+                "p_trap": dungeon_summary.p_trap,
+                "p_home": dungeon_summary.p_home,
+                "expected_steps": dungeon_summary.expected_steps,
+            },
+            "tuning": {
+                "ingredients": tuning.ingredients.iter().map(|v| v.coords()).collect::<Vec<_>>(),
+                "rank": tuning.rank(),
+                "last_target": last.map(|report| report.target.coords()),
+                "last_coeffs": last.map(|report| report.coeffs.clone()),
+                "last_residual": last.map(|report| report.residual_norm),
+            },
+        });
+        json.to_string()
+    }
+
     // -------------------------------------------------------------- simpan/muat
 
     pub fn save_json(&self) -> String {
@@ -173,6 +205,11 @@ impl GameEngine {
     fn draw(&mut self) {
         scene::render(&self.world, &self.assets, &mut self.canvas);
     }
+}
+
+/// Baris-baris matriks sebagai `Vec<Vec<f64>>` untuk serialisasi JSON.
+fn matrix_rows(m: &linalg::Matrix) -> Vec<Vec<f64>> {
+    (0..m.rows()).map(|r| m.row(r).to_vec()).collect()
 }
 
 impl Default for GameEngine {

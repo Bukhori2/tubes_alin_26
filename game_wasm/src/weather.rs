@@ -68,11 +68,6 @@ impl Weather {
         self.state
     }
 
-    #[allow(dead_code)] // dipakai panel codex (Tahap 6) dan laporan
-    pub fn care(&self) -> f32 {
-        self.care
-    }
-
     /// Set kualitas perawatan kebun; nilai di luar `[0, 1]` dijepit.
     pub fn set_care(&mut self, care: f32) {
         self.care = if care.is_finite() {
@@ -131,7 +126,6 @@ impl Weather {
     }
 
     /// Distribusi stasioner cuaca untuk `care` saat ini.
-    #[allow(dead_code)] // dipakai panel codex (Tahap 6) dan laporan
     pub fn stationary(&self) -> Vec<f64> {
         MarkovChain::new(self.matrix())
             .and_then(|chain| chain.stationary())

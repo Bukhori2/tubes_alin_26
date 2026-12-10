@@ -65,6 +65,14 @@
     }
     #controls kbd { background: #2a1c10; border: 1px solid #7a5230; border-radius: 3px; padding: 0 4px; }
 
+    #codex {
+      position: absolute; top: 70px; left: 50%; transform: translateX(-50%);
+      max-width: min(92vw, 760px); max-height: 68vh; overflow: auto;
+      pointer-events: auto; font-size: 11px; line-height: 1.45;
+    }
+    #codex[hidden] { display: none; }
+    #codex pre { margin: 0; white-space: pre-wrap; }
+
     #login-overlay {
       position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center;
       background: radial-gradient(circle at 50% 35%, #1d2440, #0b1026 70%);
@@ -117,9 +125,10 @@
       </div>
       <div id="prompt"></div>
       <div id="toast"></div>
+      <div id="codex" class="panel" hidden><pre id="codex-text"></pre></div>
       <div id="controls">
         <kbd>WASD</kbd> gerak &nbsp; <kbd>Spasi</kbd> serang &nbsp; <kbd>E</kbd> tanam/panen/portal &nbsp; <kbd>Q</kbd> ramuan<br />
-        <kbd>Drag</kbd> putar kamera &nbsp; <kbd>Scroll</kbd> zoom
+        <kbd>F</kbd> gema &nbsp; <kbd>T</kbd> tuning &nbsp; <kbd>C</kbd> codex &nbsp; <kbd>Drag</kbd> putar kamera &nbsp; <kbd>Scroll</kbd> zoom
       </div>
     </div>
   </div>
@@ -154,6 +163,8 @@
       toast: document.getElementById('toast'),
       saveBtn: document.getElementById('btn-save'),
       saveMsg: document.getElementById('save-msg'),
+      codex: document.getElementById('codex'),
+      codexText: document.getElementById('codex-text'),
     };
     const loginOverlay = document.getElementById('login-overlay');
     const loginForm = document.getElementById('login-form');
@@ -189,6 +200,9 @@
       }
       if (event.code === 'KeyE') engine.interact();
       if (event.code === 'KeyQ') engine.use_potion();
+      if (event.code === 'KeyF') engine.explore();
+      if (event.code === 'KeyT') engine.tune();
+      if (event.code === 'KeyC') toggleCodex();
     });
     addEventListener('keyup', (event) => {
       if (keys[event.code]) mask &= ~keys[event.code];
@@ -217,6 +231,7 @@
       ui.hpText.textContent = '10/10';
       ui.prompt.style.display = 'none';
       ui.toast.style.opacity = '0';
+      ui.codex.hidden = true;
     }
 
     function updateHud() {
@@ -237,6 +252,51 @@
       const toast = engine.get_toast();
       ui.toast.textContent = toast;
       ui.toast.style.opacity = toast ? '1' : '0';
+    }
+
+    // Panel codex: isi codex_json() diformat sebagai teks sederhana.
+    function formatMatrix(rows) {
+      const values = rows.flat();
+      const width = Math.max(...values.map((value) => value.toFixed(3).length));
+      return rows
+        .map((row) => `[ ${row.map((value) => value.toFixed(3).padStart(width)).join('  ')} ]`)
+        .join('\n');
+    }
+
+    function formatCodex(json) {
+      const data = JSON.parse(json);
+      const lines = [];
+      lines.push(`CUACA: ${data.weather.state}`);
+      lines.push('Matriks transisi:');
+      lines.push(formatMatrix(data.weather.matrix));
+      lines.push(`Stasioner: ${data.weather.stationary.map((v) => v.toFixed(3)).join('  ')}`);
+      lines.push('');
+      lines.push('RUANG GEMA (7 state, mulai Gerbang):');
+      lines.push(formatMatrix(data.dungeon.matrix));
+      lines.push(
+        `Tangga ${(data.dungeon.p_stairs * 100).toFixed(1)}% · Jebakan ${(data.dungeon.p_trap * 100).toFixed(1)}% · Pulang ${(data.dungeon.p_home * 100).toFixed(1)}%`,
+      );
+      lines.push(`Harapan langkah: ${data.dungeon.expected_steps.toFixed(2)}`);
+      lines.push('');
+      lines.push('MEJA TUNING:');
+      lines.push(`Bahan: ${data.tuning.ingredients.map((v) => `(${v.join(', ')})`).join('  ')}`);
+      lines.push(`Rank: ${data.tuning.rank}`);
+      if (data.tuning.last_target) {
+        lines.push(`Target terakhir: (${data.tuning.last_target.join(', ')})`);
+        lines.push(`Koefisien: (${data.tuning.last_coeffs.map((v) => v.toFixed(3)).join(', ')})`);
+        lines.push(`Sisa disonansi: ${data.tuning.last_residual.toFixed(4)}`);
+      } else {
+        lines.push('Belum ada tuning. Tekan T di dekat rumah.');
+      }
+      return lines.join('\n');
+    }
+
+    function toggleCodex() {
+      if (!engine) return;
+      ui.codex.hidden = !ui.codex.hidden;
+      if (!ui.codex.hidden) {
+        ui.codexText.textContent = formatCodex(engine.codex_json());
+      }
     }
 
     function loop(now) {

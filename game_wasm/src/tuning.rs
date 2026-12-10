@@ -68,7 +68,6 @@ impl TuningTable {
     }
 
     /// Rank himpunan bahan.
-    #[allow(dead_code)] // dipakai panel codex (Tahap 6)
     pub fn rank(&self) -> usize {
         span_rank(&self.ingredients)
     }

@@ -7,3 +7,6 @@ public/pkg/
 
 # Database runtime server
 server/game.db
+
+# Hasil build crate linalg
+linalg/target/

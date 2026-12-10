@@ -53,12 +53,28 @@ kembali. Port bisa diganti lewat `V_RESONANCE_PORT`.
 
 ```text
 .
+├── linalg/                  # Library aljabar linear murni Rust (tanpa dependency)
+│   ├── src/
+│   │   ├── lib.rs           # Re-export, EPS, approx_eq
+│   │   ├── error.rs         # LinalgError
+│   │   ├── matrix.rs        # Matrix + operasi dasar
+│   │   ├── gauss.rs         # RREF, rank, det, invers, SPL
+│   │   ├── markov.rs        # MarkovChain, AbsorbingChain
+│   │   ├── vector_space.rs  # Trait + Gram-Schmidt, proyeksi
+│   │   ├── spaces.rs        # RVec<N>, Poly<N>
+│   │   ├── mat2.rs          # Mat2 untuk kamera/transformasi 2D
+│   │   └── eigen.rs         # Eigen 2×2, power iteration
+│   ├── tests/               # Tes properti + PRNG xorshift sendiri
+│   └── TRACEABILITY.md      # Materi → implementasi → nama tes
 ├── game_wasm/               # Engine game Rust → WASM
 │   └── src/
 │       ├── lib.rs           # API wasm-bindgen (GameEngine)
 │       ├── world.rs         # Simulasi: pemain, musuh, kebun, waktu, combat
 │       ├── scene.rs         # Menyusun frame: tanah, objek, urutan gambar
-│       ├── render.rs        # Framebuffer, raster sprite, kamera 2.5D
+│       ├── render.rs        # Framebuffer, raster sprite, kamera 2.5D (Mat2)
+│       ├── weather.rs       # Cuaca sebagai MarkovChain
+│       ├── dungeon.rs       # Ruang gema sebagai AbsorbingChain
+│       ├── tuning.rs        # Meja Tuning berbasis ruang vektor
 │       ├── assets.rs        # Memuat sprite PNG yang ditanam ke binary
 │       ├── save.rs          # Bentuk data simpanan (JSON)
 │       └── math.rs          # Vektor 2D
@@ -70,6 +86,26 @@ kembali. Port bisa diganti lewat `V_RESONANCE_PORT`.
 ├── tools/gen_sprites.py     # Generator sprite (Pillow)
 └── docs/                    # GDD, World Bible, daftar item & crafting
 ```
+
+## Aljabar linear
+
+`linalg/` adalah library murni Rust tanpa dependency yang dipakai game untuk
+kamera (`Mat2`), cuaca Markov, ruang gema (rantai penyerap), dan Meja Tuning
+(proyeksi ruang vektor). Pemetaan materi ke tes ada di
+[`linalg/TRACEABILITY.md`](linalg/TRACEABILITY.md).
+
+```bash
+cd linalg
+cargo test
+cargo clippy --all-targets -- -D warnings
+cargo check --target wasm32-unknown-unknown
+```
+
+Tombol baru di game: **F** menelusuri gema di portal, **T** menyetel Meja Tuning
+di dekat rumah, **C** membuka panel codex berisi matriks dan distribusi.
+
+Diverifikasi dengan **rustc 1.100.1**. Kode render memakai `slice::as_chunks`
+sehingga butuh Rust yang cukup baru - jangan turunkan versi toolchain.
 
 ## Render: sprite stacking
 
