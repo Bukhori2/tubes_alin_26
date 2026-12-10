@@ -7,6 +7,7 @@
 use crate::assets::Assets;
 use crate::math::Vec2;
 use crate::render::{lit_color, Camera, Canvas, Rgba, SpriteStack, Style, VIEW_H, VIEW_W};
+use crate::river::BRIDGE_Z;
 use crate::world::{World, HOUSE_X, HOUSE_Z, PORTAL_X, PORTAL_Z, TREE_SPOTS};
 
 const GRASS: Rgba = [90, 143, 74, 255];
@@ -16,6 +17,9 @@ const DUNGEON: Rgba = [58, 50, 72, 255];
 const SOIL: Rgba = [107, 74, 47, 255];
 const WATER: Rgba = [64, 120, 190, 255];
 const WATER_LIGHT: Rgba = [116, 176, 224, 255];
+const WOOD: Rgba = [150, 104, 60, 255];
+const WOOD_DARK: Rgba = [110, 74, 42, 255];
+const STONE: Rgba = [140, 143, 152, 255];
 
 struct StackDraw<'a> {
     base_x: f32,
@@ -72,6 +76,36 @@ pub fn render(world: &World, assets: &Assets, canvas: &mut Canvas) {
             WATER_LIGHT,
             light,
         );
+    }
+
+    // Jembatan: papan kayu bila terbuka, tiang batu bila belum.
+    if world.bridge.open {
+        canvas.draw_world_rect(
+            &cam,
+            Vec2::new(river.center_x, BRIDGE_Z),
+            Vec2::new(river.half_width + 0.6, 1.2),
+            WOOD,
+            light,
+        );
+        for offset in [-1.0f32, 1.0] {
+            canvas.draw_world_rect(
+                &cam,
+                Vec2::new(river.center_x, BRIDGE_Z + offset),
+                Vec2::new(river.half_width + 0.6, 0.15),
+                WOOD_DARK,
+                light,
+            );
+        }
+    } else {
+        for side in [-1.0f32, 1.0] {
+            canvas.draw_world_rect(
+                &cam,
+                Vec2::new(river.center_x + side * (river.half_width + 0.4), BRIDGE_Z),
+                Vec2::new(0.4, 1.2),
+                STONE,
+                light,
+            );
+        }
     }
 
     // Efek serangan di permukaan tanah.

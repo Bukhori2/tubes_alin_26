@@ -24,6 +24,8 @@ pub struct SaveState {
     pub time_of_day: f32,
     /// Indeks state cuaca (0 Cerah, 1 Hujan, 2 Badai); format lama default 0.
     pub weather: u8,
+    /// Jembatan Resonansi sudah terbangun?
+    pub bridge_open: bool,
     pub px: f32,
     pub pz: f32,
     pub plots: Vec<PlotSave>,
@@ -41,6 +43,7 @@ impl Default for SaveState {
             day: 1,
             time_of_day: 0.3,
             weather: 0,
+            bridge_open: false,
             px: 0.0,
             pz: 0.0,
             plots: Vec::new(),

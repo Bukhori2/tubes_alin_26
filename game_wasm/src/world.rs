@@ -7,9 +7,10 @@ use std::cell::Cell;
 
 use linalg::RVec;
 
+use crate::bridge::{Bridge, BridgeError};
 use crate::dungeon::{DungeonMap, STATE_HOME, STATE_NAMES, STATE_STAIRS, STATE_TRAP};
 use crate::math::Vec2;
-use crate::river::{River, WASH_OUT_SECS};
+use crate::river::{River, BRIDGE_Z, WASH_OUT_SECS};
 use crate::save::{PlotSave, SaveState, SAVE_VERSION};
 use crate::tuning::{TuningReport, TuningTable};
 use crate::weather::Weather;
@@ -125,6 +126,7 @@ pub struct World {
     pub weather: Weather,
     pub wind: Wind,
     pub river: River,
+    pub bridge: Bridge,
     pub dungeon: DungeonMap,
     pub tuning: TuningTable,
     pub last_tuning: Option<TuningReport>,
@@ -183,6 +185,7 @@ impl World {
             weather: Weather::new(),
             wind: Wind::new(),
             river: River::new(),
+            bridge: Bridge::new(),
             dungeon: DungeonMap::new(),
             tuning: TuningTable::new(RVec([0.0; 3])),
             last_tuning: None,
@@ -341,10 +344,13 @@ impl World {
             let step = move_dir.normalize_or_zero().scale(speed * dt);
             let mut next = self.player.pos.add(step);
             // Coba tiap sumbu terpisah agar pemain meluncur di tepian sungai.
-            if self.river.blocks(next.x, self.player.pos.y, false) {
+            if self
+                .river
+                .blocks(next.x, self.player.pos.y, self.bridge.open)
+            {
                 next.x = self.player.pos.x;
             }
-            if self.river.blocks(next.x, next.y, false) {
+            if self.river.blocks(next.x, next.y, self.bridge.open) {
                 next.y = self.player.pos.y;
             }
             self.player.pos = next.clamped(-WORLD_LIMIT, WORLD_LIMIT);
@@ -670,7 +676,35 @@ impl World {
                 "E · Mulai gelombang kedalaman".to_string()
             };
         }
+        if self.near_bridge() && !self.bridge.open {
+            return "E · Bangun jembatan resonansi".to_string();
+        }
         String::new()
+    }
+
+    // ------------------------------------------------------------- jembatan
+
+    /// Apakah pemain berada di dekat titik jembatan (dari tepi mana pun).
+    pub fn near_bridge(&self) -> bool {
+        Vec2::new(self.river.center_x, BRIDGE_Z).distance_to(self.player.pos) < 4.5
+    }
+
+    /// Coba bangun jembatan; harus berada di dekat tepi sungai.
+    pub fn try_open_bridge(
+        &mut self,
+        first: usize,
+        second: usize,
+        c1: f64,
+        c2: f64,
+    ) -> Result<(), BridgeError> {
+        if !self.near_bridge() {
+            return Err(BridgeError::TerlaluJauh);
+        }
+        let result = self.bridge.try_build(first, second, c1, c2);
+        if result.is_ok() {
+            self.toast("Jembatan Resonansi terbangun!");
+        }
+        result
     }
 
     // ------------------------------------------------------------- simpan/muat
@@ -686,6 +720,7 @@ impl World {
             day: self.state.day,
             time_of_day: self.state.time_of_day,
             weather: self.weather.state().index(),
+            bridge_open: self.bridge.open,
             px: self.player.pos.x,
             pz: self.player.pos.y,
             plots: self
@@ -712,12 +747,18 @@ impl World {
             self.state.time_of_day = save.time_of_day.rem_euclid(1.0);
         }
         self.weather.set_state(save.weather);
+        self.bridge.open = save.bridge_open;
         self.state.wave_active = false;
         self.player.pos = Vec2::new(
             if save.px.is_finite() { save.px } else { 0.0 },
             if save.pz.is_finite() { save.pz } else { 0.0 },
         )
         .clamped(-WORLD_LIMIT, WORLD_LIMIT);
+        // Tanpa jembatan, pemain tidak mungkin berada di seberang sungai:
+        // pindahkan ke tepi timur agar tidak terjebak.
+        if !self.bridge.open && self.player.pos.x < self.river.center_x {
+            self.player.pos.x = self.river.center_x + self.river.half_width + 1.0;
+        }
         for (plot, saved) in self.plots.iter_mut().zip(save.plots.iter()) {
             plot.planted = saved.planted;
             plot.stage = saved.stage.min(3);
@@ -748,6 +789,7 @@ impl Default for World {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::river::{RIVER_CENTER_X, RIVER_HALF_WIDTH};
 
     #[test]
     fn menanam_menghabiskan_benih_dan_memanen_memberi_hasil() {
@@ -899,8 +941,6 @@ mod tests {
 
     #[test]
     fn sungai_menghalangi_pemain_menyeberang() {
-        use crate::river::{RIVER_CENTER_X, RIVER_HALF_WIDTH};
-
         let mut world = World::new();
         world.set_input(BTN_LEFT);
         for _ in 0..400 {
@@ -916,8 +956,6 @@ mod tests {
 
     #[test]
     fn kristal_di_sungai_hanyut_dan_terdampar_di_tepi() {
-        use crate::river::{RIVER_CENTER_X, RIVER_HALF_WIDTH};
-
         let mut world = World::new();
         world.drops.push(Drop {
             x: RIVER_CENTER_X,
@@ -940,6 +978,67 @@ mod tests {
             "item harus terdampar di tepi timur, x = {}",
             world.drops[0].x
         );
+    }
+
+    #[test]
+    fn jembatan_terbuka_memungkinkan_menyeberang() {
+        let mut world = World::new();
+        world.player.pos = Vec2::new(RIVER_CENTER_X + RIVER_HALF_WIDTH + 1.0, BRIDGE_Z);
+        world.try_open_bridge(0, 1, 2.0, 2.0).unwrap();
+        assert!(world.bridge.open);
+
+        world.set_input(BTN_LEFT);
+        for _ in 0..200 {
+            world.update(0.05);
+        }
+        assert!(
+            world.player.pos.x < RIVER_CENTER_X - RIVER_HALF_WIDTH,
+            "pemain harus sudah di seberang, x = {}",
+            world.player.pos.x
+        );
+    }
+
+    #[test]
+    fn jembatan_hanya_bisa_dibangun_di_tepi_sungai() {
+        let mut world = World::new();
+        assert_eq!(
+            world.try_open_bridge(0, 1, 2.0, 2.0).unwrap_err(),
+            BridgeError::TerlaluJauh
+        );
+    }
+
+    #[test]
+    fn jembatan_tersimpan_dan_load_menyelamatkan_pemain_terdampar() {
+        // Jembatan terbuka ikut tersimpan.
+        let mut world = World::new();
+        world.bridge.open = true;
+        let json = serde_json::to_string(&world.save()).unwrap();
+        let restored: SaveState = serde_json::from_str(&json).unwrap();
+        let mut fresh = World::new();
+        fresh.load(&restored);
+        assert!(fresh.bridge.open);
+
+        // Simpanan di seberang sungai tanpa jembatan -> dipindah ke tepi timur.
+        let trapped = SaveState {
+            px: -20.0,
+            pz: 3.0,
+            ..SaveState::default()
+        };
+        let mut rescued = World::new();
+        rescued.load(&trapped);
+        assert!(
+            rescued.player.pos.x > world.river.center_x + world.river.half_width,
+            "pemain tidak boleh terjebak di seberang tanpa jembatan"
+        );
+    }
+
+    #[test]
+    fn prompt_jembatan_muncul_di_tepi_sungai() {
+        let mut world = World::new();
+        world.player.pos = Vec2::new(RIVER_CENTER_X + RIVER_HALF_WIDTH + 1.0, BRIDGE_Z);
+        assert!(world.prompt().contains("jembatan"));
+        world.bridge.open = true;
+        assert!(world.prompt().is_empty());
     }
 
     #[test]
@@ -1007,7 +1106,7 @@ mod tests {
         world.state.potion = 0;
         world.state.day = 5;
         world.state.time_of_day = 0.62;
-        world.player.pos = Vec2::new(-12.5, 21.0);
+        world.player.pos = Vec2::new(12.5, 21.0);
         world.plots[2].planted = true;
         world.plots[2].stage = 2;
         world.plots[2].timer = 3.5;
@@ -1020,7 +1119,7 @@ mod tests {
         assert_eq!(fresh.state.hp, 4);
         assert_eq!(fresh.state.wheat, 7);
         assert_eq!(fresh.state.day, 5);
-        assert!((fresh.player.pos.x - -12.5).abs() < 1e-4);
+        assert!((fresh.player.pos.x - 12.5).abs() < 1e-4);
         assert!(fresh.plots[2].planted);
         assert_eq!(fresh.plots[2].stage, 2);
     }

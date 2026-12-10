@@ -95,6 +95,29 @@
     }
     #login-form button:disabled { opacity: 0.5; cursor: not-allowed; }
     #login-error { color: #e0556a; font-size: 12px; max-width: 300px; text-align: center; min-height: 16px; margin: 0; }
+
+    #bridge-dialog {
+      width: min(440px, calc(100vw - 32px));
+      padding: 18px; border: 2px solid #f2d16b; border-radius: 10px;
+      background: #1d1812; color: #f4ead2; font-family: inherit;
+    }
+    #bridge-dialog::backdrop { background: rgba(6, 8, 18, 0.72); }
+    #bridge-dialog h2 { margin: 0 0 8px; font-size: 16px; color: #f2d16b; }
+    #bridge-dialog .hint { font-size: 12px; color: #c9b998; margin: 0 0 10px; }
+    #bridge-shards { font-size: 12px; color: #f4ead2; margin-bottom: 10px; }
+    #bridge-form { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    #bridge-form label { font-size: 11px; color: #c9b998; display: flex; flex-direction: column; gap: 4px; }
+    #bridge-form select, #bridge-form input {
+      padding: 7px; border-radius: 4px; border: 2px solid #7a5230;
+      background: #241a10; color: #f4ead2; font-family: inherit; width: 100%;
+    }
+    .bridge-actions { grid-column: 1 / -1; display: flex; gap: 8px; margin-top: 4px; }
+    .bridge-actions button {
+      flex: 1; padding: 9px; border-radius: 4px; border: 2px solid #7a5230;
+      background: #f2d16b; color: #2a1c10; font-weight: bold; cursor: pointer; font-family: inherit;
+    }
+    .bridge-actions button.cancel { background: #414868; color: #f4ead2; }
+    #bridge-error { min-height: 16px; margin: 10px 0 0; font-size: 12px; color: #e0556a; text-align: center; }
   </style>
 </head>
 <body>
@@ -127,7 +150,7 @@
       <div id="toast"></div>
       <div id="codex" class="panel" hidden><pre id="codex-text"></pre></div>
       <div id="controls">
-        <kbd>WASD</kbd> gerak &nbsp; <kbd>Spasi</kbd> serang &nbsp; <kbd>E</kbd> tanam/panen/portal &nbsp; <kbd>Q</kbd> ramuan<br />
+        <kbd>WASD</kbd> gerak &nbsp; <kbd>Spasi</kbd> serang &nbsp; <kbd>E</kbd> tanam/panen/portal/jembatan &nbsp; <kbd>Q</kbd> ramuan<br />
         <kbd>F</kbd> gema &nbsp; <kbd>T</kbd> tuning &nbsp; <kbd>C</kbd> codex &nbsp; <kbd>Drag</kbd> putar kamera &nbsp; <kbd>Scroll</kbd> zoom
       </div>
     </div>
@@ -145,6 +168,26 @@
       <p id="login-error"></p>
     </div>
   </div>
+
+  <dialog id="bridge-dialog">
+    <h2>Jembatan Resonansi</h2>
+    <p class="hint">
+      Nyatakan target <b id="bridge-target">(4, 2)</b> sebagai koordinat
+      <b>c₁·papan₁ + c₂·papan₂</b> dalam basis dua papan pilihanmu.
+    </p>
+    <div id="bridge-shards"></div>
+    <form id="bridge-form">
+      <label>Papan basis 1 <select id="basis-first"></select></label>
+      <label>Papan basis 2 <select id="basis-second"></select></label>
+      <label>Koordinat c₁ <input id="coord-first" type="number" step="any" required /></label>
+      <label>Koordinat c₂ <input id="coord-second" type="number" step="any" required /></label>
+      <div class="bridge-actions">
+        <button id="btn-build-bridge" type="submit">Bangun Jembatan</button>
+        <button id="btn-bridge-cancel" type="button" class="cancel">Kembali</button>
+      </div>
+    </form>
+    <p id="bridge-error"></p>
+  </dialog>
 
   <script type="module">
     import init, { GameEngine } from './pkg/game_wasm.js';
@@ -172,6 +215,13 @@
     const loginBtn = document.getElementById('btn-login');
     const unameInput = document.getElementById('uname');
     const upassInput = document.getElementById('upass');
+    const bridgeDialog = document.getElementById('bridge-dialog');
+    const bridgeForm = document.getElementById('bridge-form');
+    const basisFirst = document.getElementById('basis-first');
+    const basisSecond = document.getElementById('basis-second');
+    const coordFirst = document.getElementById('coord-first');
+    const coordSecond = document.getElementById('coord-second');
+    const bridgeError = document.getElementById('bridge-error');
 
     let engine = null;
     let wasm = null;
@@ -198,7 +248,10 @@
         event.preventDefault();
         engine.attack();
       }
-      if (event.code === 'KeyE') engine.interact();
+      if (event.code === 'KeyE') {
+        if (engine.near_bridge() && !engine.bridge_open()) openBridgeDialog();
+        else engine.interact();
+      }
       if (event.code === 'KeyQ') engine.use_potion();
       if (event.code === 'KeyF') engine.explore();
       if (event.code === 'KeyT') engine.tune();
@@ -299,6 +352,50 @@
       }
     }
 
+    // Dialog Jembatan Resonansi: pilih dua papan sebagai basis, isi koordinat target.
+    function openBridgeDialog() {
+      if (!engine || engine.bridge_open()) return;
+      const shards = JSON.parse(engine.bridge_shards_json());
+      const target = JSON.parse(engine.bridge_target_json());
+      document.getElementById('bridge-target').textContent = `(${target.join(', ')})`;
+      document.getElementById('bridge-shards').textContent =
+        'Papan dimiliki: ' + shards.map((shard, index) => `#${index} (${shard.join(', ')})`).join('  ');
+      for (const select of [basisFirst, basisSecond]) {
+        select.innerHTML = '';
+        shards.forEach((shard, index) => {
+          const option = document.createElement('option');
+          option.value = String(index);
+          option.textContent = `#${index} · (${shard.join(', ')})`;
+          select.appendChild(option);
+        });
+      }
+      basisSecond.selectedIndex = Math.min(1, shards.length - 1);
+      coordFirst.value = '';
+      coordSecond.value = '';
+      bridgeError.textContent = '';
+      bridgeDialog.showModal();
+    }
+
+    bridgeForm.addEventListener('submit', (event) => {
+      event.preventDefault();
+      if (!engine) return;
+      const ok = engine.try_open_bridge(
+        Number(basisFirst.value),
+        Number(basisSecond.value),
+        Number(coordFirst.value),
+        Number(coordSecond.value),
+      );
+      if (ok) {
+        bridgeDialog.close();
+      } else {
+        bridgeError.textContent = engine.bridge_message();
+      }
+    });
+
+    document.getElementById('btn-bridge-cancel').addEventListener('click', () => {
+      bridgeDialog.close();
+    });
+
     function loop(now) {
       const dt = Math.min((now - lastTime) / 1000, 0.05);
       lastTime = now;
@@ -325,6 +422,7 @@
       animId = null;
       engine = null;
       mask = 0;
+      if (bridgeDialog.open) bridgeDialog.close();
       ui.saveBtn.disabled = true;
       ui.saveMsg.textContent = '';
       resetHud();

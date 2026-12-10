@@ -42,12 +42,20 @@ kembali. Port bisa diganti lewat `V_RESONANCE_PORT`.
 
 | Tombol | Aksi |
 | --- | --- |
-| WASD / panah | Bergerak |
+| WASD / panah | Bergerak (relatif kamera: W selalu ke atas layar) |
 | Spasi / J | Menyerang |
-| E | Menanam / memanen / mulai gelombang di portal |
+| E | Menanam / memanen / gelombang di portal / bangun jembatan |
 | Q | Minum ramuan |
+| F | Menelusuri gema di portal |
+| T | Menyetel Meja Tuning di rumah |
+| C | Buka/tutup codex aljabar linear |
 | Drag mouse | Memutar kamera |
 | Scroll | Zoom |
+
+Mekanik dunia: angin (dari cuaca) mempercepat/memperlambat gerak sesuai arahnya;
+sungai tidak bisa dimasuki dan menghanyutkan item yang jatuh ke arusnya; Jembatan
+Resonansi dibangun dengan memilih dua papan sebagai basis dan memasukkan
+koordinat target dalam basis itu.
 
 ## Struktur
 

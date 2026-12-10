@@ -4,6 +4,7 @@
 //! hanya meneruskan input, membaca framebuffer, dan memperbarui HUD DOM.
 
 mod assets;
+mod bridge;
 mod dungeon;
 mod math;
 mod render;
@@ -150,6 +151,49 @@ impl GameEngine {
 
     pub fn get_pos_z(&self) -> f32 {
         self.world.player.pos.y
+    }
+
+    // -------------------------------------------------------------- jembatan
+
+    pub fn near_bridge(&self) -> bool {
+        self.world.near_bridge()
+    }
+
+    pub fn bridge_open(&self) -> bool {
+        self.world.bridge.open
+    }
+
+    /// Papan (shard) yang dimiliki sebagai JSON `[[x, y], ...]`.
+    pub fn bridge_shards_json(&self) -> String {
+        let shards: Vec<[f64; 2]> = self
+            .world
+            .bridge
+            .shards
+            .iter()
+            .map(|shard| [shard.0[0], shard.0[1]])
+            .collect();
+        serde_json::json!(shards).to_string()
+    }
+
+    /// Vektor target jembatan sebagai JSON `[x, y]`.
+    pub fn bridge_target_json(&self) -> String {
+        let target = self.world.bridge.target;
+        serde_json::json!([target.0[0], target.0[1]]).to_string()
+    }
+
+    /// Coba bangun jembatan; `true` bila koordinat tepat.
+    pub fn try_open_bridge(&mut self, first: usize, second: usize, c1: f64, c2: f64) -> bool {
+        self.world.try_open_bridge(first, second, c1, c2).is_ok()
+    }
+
+    /// Pesan kesalahan percobaan jembatan terakhir (kosong bila sukses).
+    pub fn bridge_message(&self) -> String {
+        self.world
+            .bridge
+            .last
+            .and_then(|report| report.error)
+            .map(|error| error.message().to_string())
+            .unwrap_or_default()
     }
 
     /// Ringkasan data aljabar linear (cuaca, ruang gema, Meja Tuning) sebagai JSON.
