@@ -6,9 +6,7 @@
 
 use crate::assets::Assets;
 use crate::math::Vec2;
-use crate::render::{
-    lit_color, Camera, Canvas, Rgba, SpriteStack, Style, PX_PER_UNIT, VIEW_H, VIEW_W, Y_SQUASH,
-};
+use crate::render::{lit_color, Camera, Canvas, Rgba, SpriteStack, Style, VIEW_H, VIEW_W};
 use crate::world::{World, HOUSE_X, HOUSE_Z, PORTAL_X, PORTAL_Z, TREE_SPOTS};
 
 const GRASS: Rgba = [90, 143, 74, 255];
@@ -267,17 +265,17 @@ fn push<'a>(
 
 /// Latar rumput dengan pola kotak yang ikut berputar bersama dunia.
 fn draw_grass(canvas: &mut Canvas, cam: &Camera, light: f32) {
-    let (sin, cos) = cam.yaw.sin_cos();
-    let center_x = VIEW_W as f32 / 2.0;
-    let center_y = VIEW_H as f32 / 2.0;
+    let projection = cam.projection();
     let base = lit_color(GRASS, 1.0, light);
     let alternate = lit_color(GRASS_ALT, 1.0, light);
     for y in 0..VIEW_H {
-        let dz = (y as f32 + 0.5 - center_y) / (cam.zoom * PX_PER_UNIT * Y_SQUASH);
         for x in 0..VIEW_W {
-            let dx = (x as f32 + 0.5 - center_x) / (cam.zoom * PX_PER_UNIT);
-            let wx = cam.focus.x + dx * cos + dz * sin;
-            let wz = cam.focus.y - dx * sin + dz * cos;
+            let local = projection.unapply(Vec2::new(
+                x as f32 + 0.5 - VIEW_W as f32 / 2.0,
+                y as f32 + 0.5 - VIEW_H as f32 / 2.0,
+            ));
+            let wx = cam.focus.x + local.x;
+            let wz = cam.focus.y + local.y;
             let tile = ((wx / 4.0).floor() as i32 + (wz / 4.0).floor() as i32) & 1;
             canvas.set(x as i32, y as i32, if tile == 0 { base } else { alternate });
         }

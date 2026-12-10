@@ -1,6 +1,7 @@
 //! Framebuffer RGBA, rasterisasi sprite (rotasi + skala + pivot), dan kamera 2.5D.
 
 use crate::math::Vec2;
+use linalg::Mat2;
 
 pub type Rgba = [u8; 4];
 
@@ -240,11 +241,11 @@ impl Canvas {
     ) {
         let (min_x, max_x, min_y, max_y) =
             cam.screen_bounds(center, Vec2::new(half.x, half.y).norm());
-        let (sin, cos) = cam.yaw.sin_cos();
+        let projection = cam.projection();
         let color = lit_color(color, 1.0, light);
         for y in min_y..max_y {
             for x in min_x..max_x {
-                let (wx, wz) = unproject_raw(cam, x as f32 + 0.5, y as f32 + 0.5, sin, cos);
+                let (wx, wz) = unproject_raw(cam, &projection, x as f32 + 0.5, y as f32 + 0.5);
                 if (wx - center.x).abs() <= half.x && (wz - center.y).abs() <= half.y {
                     self.set(x, y, color);
                 }
@@ -263,11 +264,11 @@ impl Canvas {
     ) {
         let biggest = radius.x.max(radius.y);
         let (min_x, max_x, min_y, max_y) = cam.screen_bounds(center, biggest);
-        let (sin, cos) = cam.yaw.sin_cos();
+        let projection = cam.projection();
         let color = lit_color(color, 1.0, light);
         for y in min_y..max_y {
             for x in min_x..max_x {
-                let (wx, wz) = unproject_raw(cam, x as f32 + 0.5, y as f32 + 0.5, sin, cos);
+                let (wx, wz) = unproject_raw(cam, &projection, x as f32 + 0.5, y as f32 + 0.5);
                 let nx = (wx - center.x) / radius.x;
                 let nz = (wz - center.y) / radius.y;
                 if nx * nx + nz * nz <= 1.0 {
@@ -288,12 +289,12 @@ impl Canvas {
         light: f32,
     ) {
         let (min_x, max_x, min_y, max_y) = cam.screen_bounds(center, outer);
-        let (sin, cos) = cam.yaw.sin_cos();
+        let projection = cam.projection();
         let color = lit_color(color, 1.0, light);
         let inner_ratio = (inner / outer) * (inner / outer);
         for y in min_y..max_y {
             for x in min_x..max_x {
-                let (wx, wz) = unproject_raw(cam, x as f32 + 0.5, y as f32 + 0.5, sin, cos);
+                let (wx, wz) = unproject_raw(cam, &projection, x as f32 + 0.5, y as f32 + 0.5);
                 let dx = wx - center.x;
                 let dz = wz - center.y;
                 let t = (dx * dx + dz * dz) / (outer * outer);
@@ -302,6 +303,40 @@ impl Canvas {
                 }
             }
         }
+    }
+}
+
+/// Proyeksi dunia → layar: `M = diag(s, s·Y_SQUASH) · rotation(yaw)` dengan
+/// `s = zoom · PX_PER_UNIT`.
+///
+/// Matriks `m` dan invers `m_inv` dihitung **sekali** di konstruktor, bukan di
+/// dalam loop piksel.
+#[derive(Clone, Copy, Debug)]
+pub struct Projection {
+    m: Mat2,
+    m_inv: Mat2,
+}
+
+impl Projection {
+    pub fn new(yaw: f32, zoom: f32) -> Self {
+        let scale = zoom as f64 * PX_PER_UNIT as f64;
+        let m = Mat2::scaling(scale, scale * Y_SQUASH as f64).mul(Mat2::rotation(yaw as f64));
+        let m_inv = m
+            .inverse()
+            .expect("zoom positif dan yaw berhingga selalu invertibel");
+        Self { m, m_inv }
+    }
+
+    /// Terapkan proyeksi ke koordinat lokal (relatif fokus).
+    pub fn apply(&self, v: Vec2) -> Vec2 {
+        let out = self.m.mul_vec([v.x as f64, v.y as f64]);
+        Vec2::new(out[0] as f32, out[1] as f32)
+    }
+
+    /// Kebalikan [`Self::apply`].
+    pub fn unapply(&self, v: Vec2) -> Vec2 {
+        let out = self.m_inv.mul_vec([v.x as f64, v.y as f64]);
+        Vec2::new(out[0] as f32, out[1] as f32)
     }
 }
 
@@ -314,22 +349,22 @@ pub struct Camera {
 }
 
 impl Camera {
+    /// Proyeksi untuk yaw/zoom saat ini; hitung sekali lalu pakai berulang.
+    pub fn projection(&self) -> Projection {
+        Projection::new(self.yaw, self.zoom)
+    }
+
     pub fn project(&self, x: f32, z: f32) -> (f32, f32) {
-        let (sin, cos) = self.yaw.sin_cos();
-        let dx = x - self.focus.x;
-        let dz = z - self.focus.y;
-        let scale = self.zoom * PX_PER_UNIT;
-        (
-            VIEW_W as f32 / 2.0 + (dx * cos - dz * sin) * scale,
-            VIEW_H as f32 / 2.0 + (dx * sin + dz * cos) * scale * Y_SQUASH,
-        )
+        let local = self
+            .projection()
+            .apply(Vec2::new(x - self.focus.x, z - self.focus.y));
+        (VIEW_W as f32 / 2.0 + local.x, VIEW_H as f32 / 2.0 + local.y)
     }
 
     /// Kebalikan `project` (dipakai pengujian dan alat bantu).
     #[allow(dead_code)]
     pub fn unproject(&self, sx: f32, sy: f32) -> (f32, f32) {
-        let (sin, cos) = self.yaw.sin_cos();
-        unproject_raw(self, sx, sy, sin, cos)
+        unproject_raw(self, &self.projection(), sx, sy)
     }
 
     /// Kotak batas layar untuk bentuk dunia di sekitar `center` dengan radius dunia.
@@ -346,14 +381,12 @@ impl Camera {
     }
 }
 
-fn unproject_raw(cam: &Camera, sx: f32, sy: f32, sin: f32, cos: f32) -> (f32, f32) {
-    let scale = cam.zoom * PX_PER_UNIT;
-    let dx = (sx - VIEW_W as f32 / 2.0) / scale;
-    let dz = (sy - VIEW_H as f32 / 2.0) / (scale * Y_SQUASH);
-    (
-        cam.focus.x + dx * cos + dz * sin,
-        cam.focus.y - dx * sin + dz * cos,
-    )
+fn unproject_raw(cam: &Camera, projection: &Projection, sx: f32, sy: f32) -> (f32, f32) {
+    let local = projection.unapply(Vec2::new(
+        sx - VIEW_W as f32 / 2.0,
+        sy - VIEW_H as f32 / 2.0,
+    ));
+    (cam.focus.x + local.x, cam.focus.y + local.y)
 }
 
 /// Terapkan bayangan lapisan, cahaya waktu, dan kilatan merah ke warna sprite.
@@ -462,6 +495,41 @@ mod tests {
         let (wx, wz) = cam.unproject(sx, sy);
         assert!((wx - 5.0).abs() < 1e-4);
         assert!((wz - 4.0).abs() < 1e-4);
+    }
+
+    /// Referensi rumus lama (sebelum Mat2) untuk tes golden.
+    fn rumus_lama(cam: &Camera, x: f32, z: f32) -> (f32, f32) {
+        let (sin, cos) = cam.yaw.sin_cos();
+        let dx = x - cam.focus.x;
+        let dz = z - cam.focus.y;
+        let scale = cam.zoom * PX_PER_UNIT;
+        (
+            VIEW_W as f32 / 2.0 + (dx * cos - dz * sin) * scale,
+            VIEW_H as f32 / 2.0 + (dx * sin + dz * cos) * scale * Y_SQUASH,
+        )
+    }
+
+    #[test]
+    fn proyeksi_mat2_identik_dengan_rumus_lama() {
+        for (yaw, zoom) in [(0.0, 1.0), (0.7, 1.3), (-1.2, 0.6), (2.9, 2.2)] {
+            let cam = Camera {
+                focus: Vec2::new(3.0, -2.0),
+                yaw,
+                zoom,
+            };
+            for gx in [-30.0, -7.5, 0.0, 4.25, 38.0] {
+                for gz in [-25.0, -1.0, 0.0, 12.5, 38.0] {
+                    let (new_x, new_y) = cam.project(gx, gz);
+                    let (old_x, old_y) = rumus_lama(&cam, gx, gz);
+                    assert!((new_x - old_x).abs() < 1e-4, "x: {new_x} vs {old_x}");
+                    assert!((new_y - old_y).abs() < 1e-4, "y: {new_y} vs {old_y}");
+                    // Invers proyeksi juga harus konsisten.
+                    let (wx, wz) = cam.unproject(new_x, new_y);
+                    assert!((wx - gx).abs() < 1e-3, "wx: {wx} vs {gx}");
+                    assert!((wz - gz).abs() < 1e-3, "wz: {wz} vs {gz}");
+                }
+            }
+        }
     }
 
     #[test]
