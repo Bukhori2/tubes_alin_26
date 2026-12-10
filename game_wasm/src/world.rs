@@ -12,6 +12,7 @@ use crate::math::Vec2;
 use crate::save::{PlotSave, SaveState, SAVE_VERSION};
 use crate::tuning::{TuningReport, TuningTable};
 use crate::weather::Weather;
+use crate::wind::Wind;
 
 pub const WORLD_LIMIT: f32 = 38.0;
 pub const DAY_LENGTH: f32 = 120.0;
@@ -119,6 +120,7 @@ pub struct World {
     pub enemies: Vec<Enemy>,
     pub drops: Vec<Drop>,
     pub weather: Weather,
+    pub wind: Wind,
     pub dungeon: DungeonMap,
     pub tuning: TuningTable,
     pub last_tuning: Option<TuningReport>,
@@ -175,6 +177,7 @@ impl World {
             enemies: Vec::new(),
             drops: Vec::new(),
             weather: Weather::new(),
+            wind: Wind::new(),
             dungeon: DungeonMap::new(),
             tuning: TuningTable::new(RVec([0.0; 3])),
             last_tuning: None,
@@ -314,6 +317,9 @@ impl World {
         self.weather.set_care(self.garden_care());
         self.advance_time(dt / DAY_LENGTH);
 
+        // Angin mengikuti cuaca dan berputar pelan.
+        self.wind.update(dt, self.weather.state());
+
         // Cooldown pemain dan efek.
         self.player.attack_cd = (self.player.attack_cd - dt).max(0.0);
         self.player.invuln = (self.player.invuln - dt).max(0.0);
@@ -322,11 +328,12 @@ impl World {
             self.toast_timer -= dt;
         }
 
-        // Gerak pemain.
+        // Gerak pemain, dimodulasi angin.
         let move_dir = self.input_direction();
         self.player.moving = move_dir.norm() > 0.0;
         if self.player.moving {
-            let step = move_dir.normalize_or_zero().scale(PLAYER_SPEED * dt);
+            let speed = PLAYER_SPEED * self.wind.speed_factor(move_dir);
+            let step = move_dir.normalize_or_zero().scale(speed * dt);
             self.player.pos = self.player.pos.add(step).clamped(-WORLD_LIMIT, WORLD_LIMIT);
             self.player.anim_timer += dt;
         }
@@ -840,6 +847,27 @@ mod tests {
         assert!(
             (dir.norm() - 1.0).abs() < 1e-5,
             "diagonal tidak boleh lebih cepat"
+        );
+    }
+
+    #[test]
+    fn angin_mempengaruhi_kecepatan_pemain() {
+        // Angin kencang (Badai) searah gerak vs berlawanan gerak.
+        let mut tailwind = World::new();
+        tailwind.weather.set_state(2);
+        tailwind.wind.set_direction(1.0, 0.0);
+        tailwind.set_input(BTN_RIGHT);
+        tailwind.update(0.1);
+
+        let mut headwind = World::new();
+        headwind.weather.set_state(2);
+        headwind.wind.set_direction(-1.0, 0.0);
+        headwind.set_input(BTN_RIGHT);
+        headwind.update(0.1);
+
+        assert!(
+            tailwind.player.pos.x > headwind.player.pos.x,
+            "angin searah harus lebih cepat daripada berlawanan"
         );
     }
 

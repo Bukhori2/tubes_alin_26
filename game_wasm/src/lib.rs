@@ -11,6 +11,7 @@ mod save;
 mod scene;
 mod tuning;
 mod weather;
+mod wind;
 mod world;
 
 use assets::Assets;

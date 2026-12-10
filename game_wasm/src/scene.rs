@@ -124,10 +124,16 @@ pub fn render(world: &World, assets: &Assets, canvas: &mut Canvas) {
             continue;
         }
         let stage = plot.stage.min(3) as usize;
+        // Tanaman miring mengikuti angin (offset kecil di ruang dunia).
+        let sway = Vec2::new(
+            world.wind.direction.0[0] as f32,
+            world.wind.direction.0[1] as f32,
+        )
+        .scale(world.wind.strength as f32 * 0.18);
         push(
             &mut stacks,
             &cam,
-            Vec2::new(plot.x, plot.z),
+            Vec2::new(plot.x + sway.x, plot.z + sway.y),
             SpriteStack {
                 sprite: &assets.wheat[stage],
                 layers: 3,
@@ -224,6 +230,9 @@ pub fn render(world: &World, assets: &Assets, canvas: &mut Canvas) {
             },
         );
     }
+
+    // Partikel angin digambar paling atas.
+    draw_wind(canvas, world, &cam, light);
 }
 
 fn sort_stacks(stacks: &mut [StackDraw<'_>]) {
@@ -278,6 +287,40 @@ fn draw_grass(canvas: &mut Canvas, cam: &Camera, light: f32) {
             let wz = cam.focus.y + local.y;
             let tile = ((wx / 4.0).floor() as i32 + (wz / 4.0).floor() as i32) & 1;
             canvas.set(x as i32, y as i32, if tile == 0 { base } else { alternate });
+        }
+    }
+}
+
+/// Garis-garis angin: partikel pendek yang melayang ke arah angin.
+fn draw_wind(canvas: &mut Canvas, world: &World, cam: &Camera, light: f32) {
+    let strength = world.wind.strength as f32;
+    if strength < 0.1 {
+        return;
+    }
+    let wind = Vec2::new(
+        world.wind.direction.0[0] as f32,
+        world.wind.direction.0[1] as f32,
+    );
+    // Arah angin di layar dari selisih dua titik proyeksi.
+    let (x0, y0) = cam.project(0.0, 0.0);
+    let (x1, y1) = cam.project(wind.x, wind.y);
+    let screen_dir = Vec2::new(x1 - x0, y1 - y0).normalize_or_zero();
+    let color = lit_color([235, 244, 225, 120], 1.0, light);
+
+    for i in 0..14 {
+        let base = Vec2::new((i * 37 % 34) as f32 - 17.0, (i * 23 % 26) as f32 - 13.0);
+        let travel =
+            (world.elapsed * (4.0 + strength * 8.0) + i as f32 * 13.0).rem_euclid(34.0) - 17.0;
+        let pos = world.player.pos.add(base).add(wind.scale(travel));
+        let (sx, sy) = cam.project(pos.x, pos.y);
+        if !(0.0..VIEW_W as f32).contains(&sx) || !(0.0..VIEW_H as f32).contains(&sy) {
+            continue;
+        }
+        let length = (1.0 + strength * 2.5).round() as i32;
+        for step in 0..length {
+            let px = sx.round() as i32 + (screen_dir.x * step as f32).round() as i32;
+            let py = sy.round() as i32 + (screen_dir.y * step as f32).round() as i32;
+            canvas.blend(px, py, color);
         }
     }
 }
