@@ -1,0 +1,9 @@
+# Hasil build Rust
+game_wasm/target/
+server/target/
+
+# Paket WASM hasil wasm-pack (dibangun ulang dari game_wasm/)
+public/pkg/
+
+# Database runtime server
+server/game.db

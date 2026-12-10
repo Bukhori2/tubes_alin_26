@@ -244,11 +244,11 @@ Pemain mewarisi sebuah kebun terbengkalai di atas jaringan gua kuno yang penuh m
 
 ## 13. Teknologi (rekomendasi)
 
-- **Target web:** HTML5 + WebGL2 (WebGPU opsional), aset dimuat lazy per zona.
-- **Engine/stack:** Three.js atau Babylon.js untuk render 3D + sprite billboard; Phaser untuk UI/overlay 2D; atau Godot 4 dengan export Web.
-- **Arsitektur:** data-driven (JSON) untuk item, tanaman, resep, dan musuh.
+- **Target web:** HTML5 + WebAssembly, aset sprite dimuat dari folder statis.
+- **Engine/stack:** Rust dikompilasi ke WebAssembly (`wasm-bindgen`/`wasm-pack`) untuk seluruh logika game dan render sprite stacking ke framebuffer; frontend tipis HTML/Canvas untuk menampilkan frame, HUD, dan input.
+- **Arsitektur:** data-driven (JSON) untuk item, tanaman, resep, dan musuh; state simpanan diserialisasi JSON dari engine.
 - **Generasi dungeon:** seeded random, room templates + connective corridors.
-- **Save:** localStorage/IndexedDB dengan versioning dan backup otomatis; cloud save opsional.
+- **Save:** server Axum + SQLite (akun dengan hash Argon2id, simpanan JSON berversi); localStorage sebagai cadangan opsional.
 - **Mod support (opsional):** expose data pak (item/tanaman/resep) untuk komunitas.
 
 ---

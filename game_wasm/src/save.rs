@@ -1,0 +1,64 @@
+//! Bentuk data simpanan (serialisasi JSON) yang dikirim ke server SQLite.
+
+use serde::{Deserialize, Serialize};
+
+pub const SAVE_VERSION: u32 = 1;
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PlotSave {
+    pub planted: bool,
+    pub stage: u8,
+    pub timer: f32,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SaveState {
+    pub version: u32,
+    pub hp: i32,
+    pub seeds: i32,
+    pub wheat: i32,
+    pub crystal: i32,
+    pub potion: i32,
+    pub day: u32,
+    pub time_of_day: f32,
+    pub px: f32,
+    pub pz: f32,
+    pub plots: Vec<PlotSave>,
+}
+
+impl Default for SaveState {
+    fn default() -> Self {
+        Self {
+            version: SAVE_VERSION,
+            hp: 10,
+            seeds: 6,
+            wheat: 0,
+            crystal: 0,
+            potion: 1,
+            day: 1,
+            time_of_day: 0.3,
+            px: 0.0,
+            pz: 0.0,
+            plots: Vec::new(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn json_bolong_memakai_nilai_default() {
+        let parsed: SaveState = serde_json::from_str(r#"{"hp": 4}"#).unwrap();
+        assert_eq!(parsed.hp, 4);
+        assert_eq!(parsed.seeds, 6);
+        assert_eq!(parsed.version, SAVE_VERSION);
+    }
+
+    #[test]
+    fn json_tidak_valid_gagal() {
+        assert!(serde_json::from_str::<SaveState>("bukan json").is_err());
+    }
+}

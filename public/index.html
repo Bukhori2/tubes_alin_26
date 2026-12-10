@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>V-Resonance · Lembah</title>
+  <style>
+    * { box-sizing: border-box; user-select: none; }
+    input { user-select: text; }
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1026; }
+    body { font-family: 'Courier New', monospace; color: #f4ead2; }
+    #app { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+    #game {
+      width: min(96vw, calc(96vh * 16 / 9));
+      aspect-ratio: 16 / 9;
+      image-rendering: pixelated;
+      background: #11131c;
+      border: 3px solid #414868;
+      border-radius: 8px;
+      box-shadow: 0 10px 40px rgba(0, 0, 0, 0.55);
+    }
+
+    #hud { position: fixed; inset: 0; pointer-events: none; }
+    .panel {
+      background: rgba(20, 16, 12, 0.72);
+      border: 2px solid #7a5230;
+      border-radius: 6px;
+      padding: 6px 10px;
+      box-shadow: 0 2px 0 #2a1c10;
+    }
+    #hud-top-left { position: absolute; top: 12px; left: 12px; display: flex; flex-direction: column; gap: 6px; }
+    #hud-top-right { position: absolute; top: 12px; right: 12px; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
+    #clock { font-size: 13px; letter-spacing: 0.5px; }
+    #clock b { color: #f2d16b; }
+
+    .hp-row { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+    .hp-bar { width: 150px; height: 14px; border: 2px solid #7a5230; border-radius: 8px; overflow: hidden; background: #241a10; }
+    #hp-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #e0556a, #f2a65a); transition: width 0.15s; }
+
+    .inventory { display: flex; gap: 8px; }
+    .inv-item { display: flex; align-items: center; gap: 4px; font-size: 13px; }
+    .inv-item img { width: 22px; height: 22px; image-rendering: pixelated; }
+
+    .save-row { display: flex; align-items: center; gap: 8px; pointer-events: auto; }
+    #btn-save {
+      padding: 6px 10px; border-radius: 4px; border: 2px solid #7a5230;
+      background: #f2d16b; color: #2a1c10; font-weight: bold; cursor: pointer; font-family: inherit;
+    }
+    #btn-save:disabled { opacity: 0.5; cursor: not-allowed; }
+    #save-msg { font-size: 12px; color: #9ece6a; text-shadow: 0 1px 0 #000; }
+
+    #prompt {
+      position: absolute; bottom: 92px; left: 50%; transform: translateX(-50%);
+      font-size: 14px; padding: 6px 14px; display: none;
+      background: rgba(20, 16, 12, 0.85); border: 2px solid #f2d16b; border-radius: 6px;
+    }
+    #toast {
+      position: absolute; top: 22%; left: 50%; transform: translateX(-50%);
+      font-size: 16px; color: #f2d16b; text-shadow: 0 2px 0 #000;
+      opacity: 0; transition: opacity 0.25s; text-align: center; white-space: nowrap;
+    }
+    #controls {
+      position: absolute; bottom: 12px; left: 12px; font-size: 11px; color: #c9b998;
+      line-height: 1.6;
+    }
+    #controls kbd { background: #2a1c10; border: 1px solid #7a5230; border-radius: 3px; padding: 0 4px; }
+
+    #login-overlay {
+      position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center;
+      background: radial-gradient(circle at 50% 35%, #1d2440, #0b1026 70%);
+    }
+    #login-box {
+      width: min(92vw, 360px); display: flex; flex-direction: column; gap: 12px; align-items: center;
+      padding: 26px 24px; background: rgba(20, 16, 12, 0.9);
+      border: 2px solid #7a5230; border-radius: 10px; box-shadow: 0 8px 0 #2a1c10;
+    }
+    #login-box h1 { margin: 0; font-size: 20px; color: #f2d16b; letter-spacing: 1px; }
+    #login-box p.sub { margin: 0; font-size: 11px; color: #c9b998; text-align: center; }
+    #login-form { display: flex; flex-direction: column; gap: 10px; width: 100%; }
+    #login-form input {
+      width: 100%; padding: 9px; border-radius: 4px; border: 2px solid #7a5230;
+      background: #241a10; color: #f4ead2; font-family: inherit;
+    }
+    #login-form button {
+      width: 100%; padding: 9px; border-radius: 4px; border: 2px solid #7a5230;
+      background: #f2d16b; color: #2a1c10; font-weight: bold; cursor: pointer; font-family: inherit;
+    }
+    #login-form button:disabled { opacity: 0.5; cursor: not-allowed; }
+    #login-error { color: #e0556a; font-size: 12px; max-width: 300px; text-align: center; min-height: 16px; margin: 0; }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <canvas id="game" width="320" height="180"></canvas>
+    <div id="hud">
+      <div id="hud-top-left">
+        <div class="panel" id="clock">Hari 1 · Pagi</div>
+        <div class="panel">
+          <div class="hp-row">
+            <span>NYAWA</span>
+            <div class="hp-bar"><div id="hp-fill"></div></div>
+            <span id="hp-text">10/10</span>
+          </div>
+        </div>
+      </div>
+      <div id="hud-top-right">
+        <div class="save-row">
+          <span id="save-msg"></span>
+          <button id="btn-save" disabled>💾 Simpan ke SQLite</button>
+        </div>
+        <div class="panel inventory">
+          <div class="inv-item"><img src="/assets/sprites/wheat_3.png" alt="gandum" /><span id="inv-wheat">0</span></div>
+          <div class="inv-item"><img src="/assets/sprites/crystal.png" alt="kristal" /><span id="inv-crystal">0</span></div>
+          <div class="inv-item"><img src="/assets/sprites/potion.png" alt="ramuan" /><span id="inv-potion">1</span></div>
+          <div class="inv-item"><img src="/assets/sprites/wheat_0.png" alt="benih" /><span id="inv-seeds">6</span></div>
+        </div>
+      </div>
+      <div id="prompt"></div>
+      <div id="toast"></div>
+      <div id="controls">
+        <kbd>WASD</kbd> gerak &nbsp; <kbd>Spasi</kbd> serang &nbsp; <kbd>E</kbd> tanam/panen/portal &nbsp; <kbd>Q</kbd> ramuan<br />
+        <kbd>Drag</kbd> putar kamera &nbsp; <kbd>Scroll</kbd> zoom
+      </div>
+    </div>
+  </div>
+
+  <div id="login-overlay">
+    <div id="login-box">
+      <h1>V-RESONANCE</h1>
+      <p class="sub">Rust + WebAssembly · sprite stacking<br />Login untuk memuat progres dari SQLite</p>
+      <form id="login-form">
+        <input id="uname" placeholder="Nama pengguna / NIM" autocomplete="username" required />
+        <input id="upass" type="password" placeholder="Kata sandi" autocomplete="current-password" required />
+        <button id="btn-login" type="submit">Masuk dan Muat Progres</button>
+      </form>
+      <p id="login-error"></p>
+    </div>
+  </div>
+
+  <script type="module">
+    import init, { GameEngine } from './pkg/game_wasm.js';
+
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const ui = {
+      clock: document.getElementById('clock'),
+      hpFill: document.getElementById('hp-fill'),
+      hpText: document.getElementById('hp-text'),
+      wheat: document.getElementById('inv-wheat'),
+      crystal: document.getElementById('inv-crystal'),
+      potion: document.getElementById('inv-potion'),
+      seeds: document.getElementById('inv-seeds'),
+      prompt: document.getElementById('prompt'),
+      toast: document.getElementById('toast'),
+      saveBtn: document.getElementById('btn-save'),
+      saveMsg: document.getElementById('save-msg'),
+    };
+    const loginOverlay = document.getElementById('login-overlay');
+    const loginForm = document.getElementById('login-form');
+    const loginError = document.getElementById('login-error');
+    const loginBtn = document.getElementById('btn-login');
+    const unameInput = document.getElementById('uname');
+    const upassInput = document.getElementById('upass');
+
+    let engine = null;
+    let wasm = null;
+    let animId = null;
+    let mask = 0;
+    let lastTime = 0;
+    let hudTimer = 0;
+
+    // Bitmask tombol: 1 atas, 2 bawah, 4 kiri, 8 kanan.
+    const keys = {
+      ArrowUp: 1, KeyW: 1,
+      ArrowDown: 2, KeyS: 2,
+      ArrowLeft: 4, KeyA: 4,
+      ArrowRight: 8, KeyD: 8,
+    };
+
+    addEventListener('keydown', (event) => {
+      if (!engine) return;
+      if (keys[event.code]) {
+        event.preventDefault();
+        mask |= keys[event.code];
+      }
+      if (event.code === 'Space' || event.code === 'KeyJ') {
+        event.preventDefault();
+        engine.attack();
+      }
+      if (event.code === 'KeyE') engine.interact();
+      if (event.code === 'KeyQ') engine.use_potion();
+    });
+    addEventListener('keyup', (event) => {
+      if (keys[event.code]) mask &= ~keys[event.code];
+    });
+    addEventListener('blur', () => { mask = 0; });
+
+    // Kamera: drag memutar, scroll memperbesar.
+    let dragging = false;
+    let lastX = 0;
+    canvas.addEventListener('pointerdown', (event) => { dragging = true; lastX = event.clientX; });
+    addEventListener('pointerup', () => { dragging = false; });
+    addEventListener('pointermove', (event) => {
+      if (!dragging || !engine) return;
+      engine.rotate_camera((event.clientX - lastX) * 0.006);
+      lastX = event.clientX;
+    });
+    canvas.addEventListener('wheel', (event) => {
+      if (!engine) return;
+      event.preventDefault();
+      engine.zoom_camera(-event.deltaY * 0.0015);
+    }, { passive: false });
+
+    function resetHud() {
+      ui.clock.textContent = 'Hari 1 · Pagi';
+      ui.hpFill.style.width = '100%';
+      ui.hpText.textContent = '10/10';
+      ui.prompt.style.display = 'none';
+      ui.toast.style.opacity = '0';
+    }
+
+    function updateHud() {
+      ui.clock.textContent = engine.get_clock_label();
+      const hp = Math.max(0, engine.get_hp());
+      const maxHp = engine.get_max_hp();
+      ui.hpFill.style.width = `${(hp / maxHp) * 100}%`;
+      ui.hpText.textContent = `${hp}/${maxHp}`;
+      ui.wheat.textContent = engine.get_wheat();
+      ui.crystal.textContent = engine.get_crystal();
+      ui.potion.textContent = engine.get_potion();
+      ui.seeds.textContent = engine.get_seeds();
+
+      const prompt = engine.get_prompt();
+      ui.prompt.style.display = prompt ? 'block' : 'none';
+      ui.prompt.textContent = prompt;
+
+      const toast = engine.get_toast();
+      ui.toast.textContent = toast;
+      ui.toast.style.opacity = toast ? '1' : '0';
+    }
+
+    function loop(now) {
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+
+      engine.set_input(mask);
+      engine.update(dt);
+
+      const width = engine.get_view_width();
+      const height = engine.get_view_height();
+      // Tampilan memori dibuat ulang tiap frame: memori WASM bisa bertumbuh.
+      const pixels = new Uint8ClampedArray(wasm.memory.buffer, engine.get_buffer_ptr(), width * height * 4);
+      ctx.putImageData(new ImageData(pixels, width, height), 0, 0);
+
+      hudTimer += dt;
+      if (hudTimer > 0.1) {
+        hudTimer = 0;
+        updateHud();
+      }
+      animId = requestAnimationFrame(loop);
+    }
+
+    function backToLogin(message) {
+      if (animId !== null) cancelAnimationFrame(animId);
+      animId = null;
+      engine = null;
+      mask = 0;
+      ui.saveBtn.disabled = true;
+      ui.saveMsg.textContent = '';
+      resetHud();
+      loginOverlay.style.display = 'flex';
+      loginError.textContent = message || '';
+      upassInput.focus();
+    }
+
+    async function boot(session) {
+      if (!wasm) wasm = await init();
+      engine = new GameEngine();
+      if (session.state_json && session.state_json !== '{}') {
+        engine.load_json(session.state_json);
+      }
+      loginOverlay.style.display = 'none';
+      loginError.textContent = '';
+      ui.saveBtn.disabled = false;
+      ui.saveMsg.textContent = '';
+      lastTime = performance.now();
+      hudTimer = 1;
+      if (animId === null) animId = requestAnimationFrame(loop);
+    }
+
+    loginForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (loginBtn.disabled) return;
+      loginBtn.disabled = true;
+      loginError.textContent = '';
+      try {
+        const response = await fetch('/api/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            username: unameInput.value.trim(),
+            password: upassInput.value,
+          }),
+        });
+        const data = await response.json();
+        if (!response.ok) {
+          loginError.textContent = data.error || 'Login gagal.';
+          return;
+        }
+        upassInput.value = '';
+        await boot(data);
+      } catch (error) {
+        loginError.textContent = `Gagal terhubung ke server: ${error.message}`;
+        console.error(error);
+      } finally {
+        loginBtn.disabled = false;
+      }
+    });
+
+    async function saveProgress(manual) {
+      if (!engine) return false;
+      if (manual) {
+        ui.saveBtn.disabled = true;
+        ui.saveMsg.style.color = '#c9b998';
+        ui.saveMsg.textContent = 'Menyimpan...';
+      }
+      try {
+        const response = await fetch('/api/save', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ state_json: engine.save_json() }),
+        });
+        if (response.status === 401) {
+          backToLogin('Sesi berakhir. Silakan login kembali.');
+          return false;
+        }
+        if (!response.ok) {
+          const data = await response.json().catch(() => ({}));
+          ui.saveMsg.style.color = '#e0556a';
+          ui.saveMsg.textContent = data.error || 'Gagal menyimpan progres.';
+          return false;
+        }
+        if (manual) {
+          ui.saveMsg.style.color = '#9ece6a';
+          ui.saveMsg.textContent = 'Progres tersimpan di SQLite.';
+        }
+        return true;
+      } catch (error) {
+        ui.saveMsg.style.color = '#e0556a';
+        ui.saveMsg.textContent = 'Gagal terhubung ke server.';
+        console.error(error);
+        return false;
+      } finally {
+        if (manual) ui.saveBtn.disabled = !engine;
+      }
+    }
+
+    ui.saveBtn.addEventListener('click', () => saveProgress(true));
+    setInterval(() => { if (engine) saveProgress(false); }, 20000);
+
+    // Simpan terakhir saat halaman ditutup (best effort).
+    addEventListener('beforeunload', () => {
+      if (!engine) return;
+      const blob = new Blob([JSON.stringify({ state_json: engine.save_json() })], { type: 'application/json' });
+      navigator.sendBeacon('/api/save', blob);
+    });
+  </script>
+</body>
+</html>

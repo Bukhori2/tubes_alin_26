@@ -1,0 +1,206 @@
+//! Engine game V-Resonance untuk WebAssembly.
+//!
+//! Seluruh simulasi dan render sprite stacking berjalan di Rust; JavaScript
+//! hanya meneruskan input, membaca framebuffer, dan memperbarui HUD DOM.
+
+mod assets;
+mod math;
+mod render;
+mod save;
+mod scene;
+mod world;
+
+use assets::Assets;
+use render::{Canvas, VIEW_H, VIEW_W};
+use save::SaveState;
+use wasm_bindgen::prelude::*;
+use world::World;
+
+#[wasm_bindgen]
+pub struct GameEngine {
+    world: World,
+    assets: Assets,
+    canvas: Canvas,
+}
+
+#[wasm_bindgen]
+impl GameEngine {
+    #[wasm_bindgen(constructor)]
+    pub fn new() -> Self {
+        let mut engine = Self {
+            world: World::new(),
+            assets: Assets::load(),
+            canvas: Canvas::new(VIEW_W, VIEW_H),
+        };
+        engine.draw();
+        engine
+    }
+
+    // -------------------------------------------------------------- input
+
+    /// Bitmask tombol: 1 atas, 2 bawah, 4 kiri, 8 kanan.
+    pub fn set_input(&mut self, mask: u8) {
+        self.world.set_input(mask);
+    }
+
+    pub fn rotate_camera(&mut self, delta: f32) {
+        self.world.rotate_camera(delta);
+    }
+
+    pub fn zoom_camera(&mut self, delta: f32) {
+        self.world.zoom_camera(delta);
+    }
+
+    // -------------------------------------------------------------- aksi
+
+    pub fn interact(&mut self) {
+        self.world.interact();
+    }
+
+    pub fn attack(&mut self) {
+        self.world.attack();
+    }
+
+    pub fn use_potion(&mut self) {
+        self.world.use_potion();
+    }
+
+    // -------------------------------------------------------------- loop
+
+    pub fn update(&mut self, dt: f32) {
+        self.world.update(dt);
+        self.draw();
+    }
+
+    // -------------------------------------------------------------- render
+
+    pub fn get_buffer_ptr(&self) -> *const u8 {
+        self.canvas.pixels.as_ptr()
+    }
+
+    pub fn get_view_width(&self) -> usize {
+        VIEW_W
+    }
+
+    pub fn get_view_height(&self) -> usize {
+        VIEW_H
+    }
+
+    // -------------------------------------------------------------- HUD
+
+    pub fn get_hp(&self) -> i32 {
+        self.world.state.hp
+    }
+
+    pub fn get_max_hp(&self) -> i32 {
+        self.world.state.max_hp
+    }
+
+    pub fn get_seeds(&self) -> i32 {
+        self.world.state.seeds
+    }
+
+    pub fn get_wheat(&self) -> i32 {
+        self.world.state.wheat
+    }
+
+    pub fn get_crystal(&self) -> i32 {
+        self.world.state.crystal
+    }
+
+    pub fn get_potion(&self) -> i32 {
+        self.world.state.potion
+    }
+
+    pub fn get_day(&self) -> u32 {
+        self.world.state.day
+    }
+
+    pub fn get_clock_label(&self) -> String {
+        self.world.clock_label()
+    }
+
+    pub fn get_prompt(&self) -> String {
+        self.world.prompt()
+    }
+
+    pub fn get_toast(&self) -> String {
+        self.world.toast_visible().to_string()
+    }
+
+    pub fn get_pos_x(&self) -> f32 {
+        self.world.player.pos.x
+    }
+
+    pub fn get_pos_z(&self) -> f32 {
+        self.world.player.pos.y
+    }
+
+    // -------------------------------------------------------------- simpan/muat
+
+    pub fn save_json(&self) -> String {
+        serde_json::to_string(&self.world.save()).unwrap_or_default()
+    }
+
+    /// Muat state dari JSON; mengembalikan `false` bila JSON tidak valid.
+    pub fn load_json(&mut self, json: &str) -> bool {
+        match serde_json::from_str::<SaveState>(json) {
+            Ok(state) => {
+                self.world.load(&state);
+                self.world.toast("Progres dimuat dari simpanan.");
+                self.draw();
+                true
+            }
+            Err(_) => false,
+        }
+    }
+}
+
+impl GameEngine {
+    fn draw(&mut self) {
+        scene::render(&self.world, &self.assets, &mut self.canvas);
+    }
+}
+
+impl Default for GameEngine {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn engine_baru_merender_frame_lengkap() {
+        let engine = GameEngine::new();
+        assert_eq!(engine.get_view_width(), VIEW_W);
+        assert_eq!(engine.get_view_height(), VIEW_H);
+        assert!(!engine.canvas.pixels.is_empty());
+        assert_eq!(engine.get_hp(), 10);
+    }
+
+    #[test]
+    fn save_json_lalu_load_json_bolak_balik() {
+        let mut engine = GameEngine::new();
+        engine.world.state.wheat = 12;
+        engine.world.state.day = 4;
+        engine.world.player.pos = math::Vec2::new(7.0, -3.0);
+        let json = engine.save_json();
+
+        let mut fresh = GameEngine::new();
+        assert!(fresh.load_json(&json));
+        assert_eq!(fresh.get_wheat(), 12);
+        assert_eq!(fresh.get_day(), 4);
+        assert!((fresh.get_pos_x() - 7.0).abs() < 1e-4);
+        assert!((fresh.get_pos_z() - -3.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn load_json_menolak_json_rusak() {
+        let mut engine = GameEngine::new();
+        assert!(!engine.load_json("{rusak"));
+        assert!(!engine.load_json("null"));
+    }
+}

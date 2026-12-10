@@ -1,0 +1,756 @@
+//! State dan simulasi dunia V-Resonance: pemain, kebun, musuh, waktu, combat.
+//!
+//! Seluruh logika permainan hidup di sini (di dalam WASM); JavaScript hanya
+//! meneruskan input dan menggambar hasil render ke canvas.
+
+use std::cell::Cell;
+
+use crate::math::Vec2;
+use crate::save::{PlotSave, SaveState, SAVE_VERSION};
+
+pub const WORLD_LIMIT: f32 = 38.0;
+pub const DAY_LENGTH: f32 = 120.0;
+
+pub const PORTAL_X: f32 = -14.0;
+pub const PORTAL_Z: f32 = 6.0;
+pub const HOUSE_X: f32 = 10.0;
+pub const HOUSE_Z: f32 = -8.0;
+
+pub const TREE_SPOTS: [(f32, f32); 10] = [
+    (-20.0, -14.0),
+    (-24.0, 8.0),
+    (-8.0, -18.0),
+    (16.0, 10.0),
+    (22.0, -4.0),
+    (18.0, 18.0),
+    (-4.0, 20.0),
+    (26.0, 6.0),
+    (-18.0, -24.0),
+    (8.0, -16.0),
+];
+
+pub const PLOT_COUNT: usize = 6;
+pub const PLAYER_SPEED: f32 = 7.0;
+pub const ATTACK_RANGE: f32 = 3.2;
+pub const ATTACK_CD: f32 = 0.45;
+pub const ATTACK_DAMAGE: i32 = 2;
+pub const ENEMY_HP: i32 = 3;
+pub const CHASE_RANGE: f32 = 10.0;
+pub const CHASE_SPEED: f32 = 2.4;
+pub const WANDER_SPEED: f32 = 0.8;
+pub const ENEMY_ATTACK_RANGE: f32 = 1.5;
+pub const ENEMY_ATTACK_CD: f32 = 1.2;
+pub const GROW_STAGE_SECS: f32 = 8.0;
+pub const INTERACT_PLOT_RANGE: f32 = 2.0;
+pub const INTERACT_PORTAL_RANGE: f32 = 3.0;
+pub const MAX_ENEMIES: usize = 6;
+pub const ZOOM_MIN: f32 = 0.6;
+pub const ZOOM_MAX: f32 = 2.2;
+
+pub const BTN_UP: u8 = 1 << 0;
+pub const BTN_DOWN: u8 = 1 << 1;
+pub const BTN_LEFT: u8 = 1 << 2;
+pub const BTN_RIGHT: u8 = 1 << 3;
+
+#[derive(Clone, Debug)]
+pub struct GameState {
+    pub hp: i32,
+    pub max_hp: i32,
+    pub seeds: i32,
+    pub wheat: i32,
+    pub crystal: i32,
+    pub potion: i32,
+    pub day: u32,
+    pub time_of_day: f32,
+    pub wave_active: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct Player {
+    pub pos: Vec2,
+    pub anim_timer: f32,
+    pub attack_cd: f32,
+    pub invuln: f32,
+    pub moving: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct Plot {
+    pub x: f32,
+    pub z: f32,
+    pub planted: bool,
+    pub stage: u8,
+    pub timer: f32,
+}
+
+#[derive(Clone, Debug)]
+pub struct Enemy {
+    pub x: f32,
+    pub z: f32,
+    pub hp: i32,
+    pub atk_cd: f32,
+    pub hit_flash: f32,
+    pub wander: Vec2,
+    pub wander_timer: f32,
+    pub from_wave: bool,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Drop {
+    pub x: f32,
+    pub z: f32,
+}
+
+pub struct World {
+    pub state: GameState,
+    pub player: Player,
+    pub plots: Vec<Plot>,
+    pub enemies: Vec<Enemy>,
+    pub drops: Vec<Drop>,
+    pub cam_yaw: f32,
+    pub zoom: f32,
+    pub input_mask: u8,
+    pub toast_text: String,
+    pub toast_timer: f32,
+    pub spawn_timer: f32,
+    pub attack_flash: f32,
+    pub elapsed: f32,
+    rng: Cell<u32>,
+}
+
+fn xorshift(state: &mut u32) -> f32 {
+    *state ^= *state << 13;
+    *state ^= *state >> 17;
+    *state ^= *state << 5;
+    (*state >> 8) as f32 / 16_777_216.0
+}
+
+impl World {
+    pub fn new() -> Self {
+        let mut plots = Vec::with_capacity(PLOT_COUNT);
+        for i in 0..PLOT_COUNT {
+            plots.push(Plot {
+                x: 5.0 + (i % 3) as f32 * 2.6,
+                z: 4.0 + (i / 3) as f32 * 2.6,
+                planted: false,
+                stage: 0,
+                timer: 0.0,
+            });
+        }
+        Self {
+            state: GameState {
+                hp: 10,
+                max_hp: 10,
+                seeds: 6,
+                wheat: 0,
+                crystal: 0,
+                potion: 1,
+                day: 1,
+                time_of_day: 0.3,
+                wave_active: false,
+            },
+            player: Player {
+                pos: Vec2::ZERO,
+                anim_timer: 0.0,
+                attack_cd: 0.0,
+                invuln: 0.0,
+                moving: false,
+            },
+            plots,
+            enemies: Vec::new(),
+            drops: Vec::new(),
+            cam_yaw: 0.0,
+            zoom: 1.0,
+            input_mask: 0,
+            toast_text: String::new(),
+            toast_timer: 0.0,
+            spawn_timer: 4.0,
+            attack_flash: 0.0,
+            elapsed: 0.0,
+            rng: Cell::new(0x1234_5678),
+        }
+    }
+
+    // ------------------------------------------------------------- input & kamera
+
+    pub fn set_input(&mut self, mask: u8) {
+        self.input_mask = mask;
+    }
+
+    pub fn rotate_camera(&mut self, delta: f32) {
+        if delta.is_finite() {
+            self.cam_yaw = (self.cam_yaw + delta).rem_euclid(std::f32::consts::TAU);
+        }
+    }
+
+    pub fn zoom_camera(&mut self, delta: f32) {
+        if delta.is_finite() {
+            self.zoom = (self.zoom + delta).clamp(ZOOM_MIN, ZOOM_MAX);
+        }
+    }
+
+    fn input_direction(&self) -> Vec2 {
+        let mut dir = Vec2::ZERO;
+        if self.input_mask & BTN_UP != 0 {
+            dir.y -= 1.0;
+        }
+        if self.input_mask & BTN_DOWN != 0 {
+            dir.y += 1.0;
+        }
+        if self.input_mask & BTN_LEFT != 0 {
+            dir.x -= 1.0;
+        }
+        if self.input_mask & BTN_RIGHT != 0 {
+            dir.x += 1.0;
+        }
+        dir
+    }
+
+    // ------------------------------------------------------------- waktu dunia
+
+    /// Kecerahan siang 0.15..1.0 berdasarkan jam dunia.
+    pub fn light(&self) -> f32 {
+        (1.0 - (self.state.time_of_day - 0.45).abs() * 2.4).max(0.15)
+    }
+
+    pub fn time_label(&self) -> &'static str {
+        let t = self.state.time_of_day;
+        if t < 0.22 || t >= 0.8 {
+            "Malam"
+        } else if t < 0.4 {
+            "Pagi"
+        } else if t < 0.55 {
+            "Siang"
+        } else {
+            "Sore"
+        }
+    }
+
+    pub fn clock_label(&self) -> String {
+        format!("Hari {} · {}", self.state.day, self.time_label())
+    }
+
+    // ------------------------------------------------------------- update
+
+    pub fn update(&mut self, dt: f32) {
+        if !dt.is_finite() || dt <= 0.0 {
+            return;
+        }
+        let dt = dt.min(0.1);
+        self.elapsed += dt;
+
+        // Waktu dunia.
+        self.state.time_of_day += dt / DAY_LENGTH;
+        if self.state.time_of_day >= 1.0 {
+            self.state.time_of_day -= 1.0;
+            self.state.day += 1;
+        }
+
+        // Cooldown pemain dan efek.
+        self.player.attack_cd = (self.player.attack_cd - dt).max(0.0);
+        self.player.invuln = (self.player.invuln - dt).max(0.0);
+        self.attack_flash = (self.attack_flash - dt * 5.0).max(0.0);
+        if self.toast_timer > 0.0 {
+            self.toast_timer -= dt;
+        }
+
+        // Gerak pemain.
+        let move_dir = self.input_direction();
+        self.player.moving = move_dir.norm() > 0.0;
+        if self.player.moving {
+            let step = move_dir.normalize_or_zero().scale(PLAYER_SPEED * dt);
+            self.player.pos = self.player.pos.add(step).clamped(-WORLD_LIMIT, WORLD_LIMIT);
+            self.player.anim_timer += dt;
+        }
+
+        // Pertumbuhan tanaman.
+        for plot in &mut self.plots {
+            if !plot.planted || plot.stage >= 3 {
+                continue;
+            }
+            plot.timer += dt;
+            if plot.timer >= GROW_STAGE_SECS {
+                plot.timer = 0.0;
+                plot.stage += 1;
+            }
+        }
+
+        // Musuh: kejar pemain bila dekat, selain itu berkeliaran.
+        let player_pos = self.player.pos;
+        let mut rng = self.rng.get();
+        let mut damage_taken = 0;
+        for enemy in &mut self.enemies {
+            let to_player = player_pos.sub(Vec2::new(enemy.x, enemy.z));
+            let distance = to_player.norm();
+            let velocity = if distance < CHASE_RANGE {
+                to_player.normalize_or_zero().scale(CHASE_SPEED)
+            } else {
+                enemy.wander_timer -= dt;
+                if enemy.wander_timer <= 0.0 {
+                    enemy.wander_timer = 1.5 + xorshift(&mut rng) * 2.0;
+                    let angle = xorshift(&mut rng) * std::f32::consts::TAU;
+                    enemy.wander = Vec2::new(angle.cos(), angle.sin());
+                }
+                enemy.wander.scale(WANDER_SPEED)
+            };
+            enemy.x = (enemy.x + velocity.x * dt).clamp(-WORLD_LIMIT, WORLD_LIMIT);
+            enemy.z = (enemy.z + velocity.y * dt).clamp(-WORLD_LIMIT, WORLD_LIMIT);
+            enemy.atk_cd = (enemy.atk_cd - dt).max(0.0);
+            enemy.hit_flash = (enemy.hit_flash - dt).max(0.0);
+            if distance < ENEMY_ATTACK_RANGE && enemy.atk_cd <= 0.0 {
+                enemy.atk_cd = ENEMY_ATTACK_CD;
+                damage_taken += 1;
+            }
+        }
+        self.rng.set(rng);
+        for _ in 0..damage_taken {
+            self.damage_player(1);
+        }
+
+        // Spawn malam hari di sekitar portal.
+        let light = self.light();
+        self.spawn_timer -= dt;
+        if light < 0.35 && self.spawn_timer <= 0.0 && self.enemies.len() < MAX_ENEMIES {
+            self.spawn_timer = 5.0;
+            let ox = (self.rng_next() - 0.5) * 14.0;
+            let oz = (self.rng_next() - 0.5) * 14.0;
+            self.spawn_slime(PORTAL_X + ox, PORTAL_Z + oz, false);
+        } else if light >= 0.35 {
+            self.spawn_timer = self.spawn_timer.max(2.0);
+        }
+
+        // Ambil kristal jatuhan.
+        let mut i = 0;
+        while i < self.drops.len() {
+            let drop = self.drops[i];
+            if Vec2::new(drop.x, drop.z).distance_to(self.player.pos) < 1.6 {
+                self.drops.remove(i);
+                self.state.crystal += 1;
+                self.toast("Kristal +1");
+            } else {
+                i += 1;
+            }
+        }
+    }
+
+    // ------------------------------------------------------------- aksi
+
+    pub fn interact(&mut self) {
+        if let Some(index) = self.nearest_plot() {
+            let message;
+            {
+                let plot = &mut self.plots[index];
+                if !plot.planted {
+                    if self.state.seeds <= 0 {
+                        message = "Benih habis.";
+                    } else {
+                        self.state.seeds -= 1;
+                        plot.planted = true;
+                        plot.stage = 0;
+                        plot.timer = 0.0;
+                        message = "Benih gandum ditanam.";
+                    }
+                } else if plot.stage >= 3 {
+                    self.state.wheat += 2;
+                    self.state.seeds += 1;
+                    plot.planted = false;
+                    plot.stage = 0;
+                    plot.timer = 0.0;
+                    message = "Panen: gandum +2, benih +1.";
+                } else {
+                    message = "Tanaman belum siap dipanen.";
+                }
+            }
+            self.toast(message);
+            return;
+        }
+        if Vec2::new(PORTAL_X, PORTAL_Z).distance_to(self.player.pos) < INTERACT_PORTAL_RANGE {
+            self.start_wave();
+        }
+    }
+
+    pub fn attack(&mut self) {
+        if self.player.attack_cd > 0.0 {
+            return;
+        }
+        self.player.attack_cd = ATTACK_CD;
+        self.attack_flash = 1.0;
+        let player_pos = self.player.pos;
+        let mut defeated = Vec::new();
+        for (index, enemy) in self.enemies.iter_mut().enumerate() {
+            let offset = Vec2::new(enemy.x, enemy.z).sub(player_pos);
+            if offset.norm() > ATTACK_RANGE {
+                continue;
+            }
+            enemy.hp -= ATTACK_DAMAGE;
+            enemy.hit_flash = 0.15;
+            let knockback = offset.normalize_or_zero().scale(1.2);
+            enemy.x = (enemy.x + knockback.x).clamp(-WORLD_LIMIT, WORLD_LIMIT);
+            enemy.z = (enemy.z + knockback.y).clamp(-WORLD_LIMIT, WORLD_LIMIT);
+            if enemy.hp <= 0 {
+                defeated.push(index);
+            }
+        }
+        for index in defeated.into_iter().rev() {
+            let enemy = self.enemies.remove(index);
+            self.drops.push(Drop {
+                x: enemy.x,
+                z: enemy.z,
+            });
+            if enemy.from_wave {
+                let remaining = self.enemies.iter().filter(|e| e.from_wave).count();
+                if remaining == 0 && self.state.wave_active {
+                    self.state.wave_active = false;
+                    self.state.crystal += 3;
+                    self.toast("Gelombang selesai! +3 kristal.");
+                }
+            }
+        }
+    }
+
+    pub fn use_potion(&mut self) {
+        if self.state.potion <= 0 {
+            self.toast("Tidak ada ramuan.");
+            return;
+        }
+        if self.state.hp >= self.state.max_hp {
+            self.toast("Nyawa sudah penuh.");
+            return;
+        }
+        self.state.potion -= 1;
+        self.state.hp = (self.state.hp + 5).min(self.state.max_hp);
+        self.toast("Ramuan diminum: +5 nyawa.");
+    }
+
+    pub fn start_wave(&mut self) {
+        if self.state.wave_active {
+            self.toast("Gelombang masih berlangsung.");
+            return;
+        }
+        self.state.wave_active = true;
+        for _ in 0..3 {
+            let angle = self.rng_next() * std::f32::consts::TAU;
+            self.spawn_slime(
+                PORTAL_X + angle.cos() * 4.0,
+                PORTAL_Z + angle.sin() * 4.0,
+                true,
+            );
+        }
+        self.toast("Gelombang kedalaman dimulai!");
+    }
+
+    fn spawn_slime(&mut self, x: f32, z: f32, from_wave: bool) {
+        self.enemies.push(Enemy {
+            x,
+            z,
+            hp: ENEMY_HP,
+            atk_cd: 0.0,
+            hit_flash: 0.0,
+            wander: Vec2::new(1.0, 0.0),
+            wander_timer: 0.0,
+            from_wave,
+        });
+    }
+
+    fn damage_player(&mut self, amount: i32) {
+        if self.player.invuln > 0.0 {
+            return;
+        }
+        self.player.invuln = 1.0;
+        self.state.hp -= amount;
+        if self.state.hp <= 0 {
+            self.state.hp = self.state.max_hp;
+            self.player.pos = Vec2::ZERO;
+            self.toast("Kamu tumbang... kembali ke pondok.");
+        }
+    }
+
+    pub fn toast(&mut self, message: &str) {
+        self.toast_text = message.to_string();
+        self.toast_timer = 2.2;
+    }
+
+    pub fn toast_visible(&self) -> &str {
+        if self.toast_timer > 0.0 {
+            &self.toast_text
+        } else {
+            ""
+        }
+    }
+
+    // ------------------------------------------------------------- query HUD
+
+    pub fn nearest_plot(&self) -> Option<usize> {
+        let mut best = None;
+        let mut best_distance = INTERACT_PLOT_RANGE;
+        for (index, plot) in self.plots.iter().enumerate() {
+            let distance = Vec2::new(plot.x, plot.z).distance_to(self.player.pos);
+            if distance < best_distance {
+                best = Some(index);
+                best_distance = distance;
+            }
+        }
+        best
+    }
+
+    pub fn prompt(&self) -> String {
+        if let Some(index) = self.nearest_plot() {
+            let plot = &self.plots[index];
+            return if !plot.planted {
+                "E · Tanam benih gandum".to_string()
+            } else if plot.stage >= 3 {
+                "E · Panen gandum".to_string()
+            } else {
+                "Gandum sedang tumbuh...".to_string()
+            };
+        }
+        if Vec2::new(PORTAL_X, PORTAL_Z).distance_to(self.player.pos) < INTERACT_PORTAL_RANGE {
+            return if self.state.wave_active {
+                "Gelombang kedalaman berlangsung...".to_string()
+            } else {
+                "E · Mulai gelombang kedalaman".to_string()
+            };
+        }
+        String::new()
+    }
+
+    // ------------------------------------------------------------- simpan/muat
+
+    pub fn save(&self) -> SaveState {
+        SaveState {
+            version: SAVE_VERSION,
+            hp: self.state.hp,
+            seeds: self.state.seeds,
+            wheat: self.state.wheat,
+            crystal: self.state.crystal,
+            potion: self.state.potion,
+            day: self.state.day,
+            time_of_day: self.state.time_of_day,
+            px: self.player.pos.x,
+            pz: self.player.pos.y,
+            plots: self
+                .plots
+                .iter()
+                .map(|plot| PlotSave {
+                    planted: plot.planted,
+                    stage: plot.stage,
+                    timer: plot.timer,
+                })
+                .collect(),
+        }
+    }
+
+    /// Terapkan simpanan; nilai yang tidak masuk akal dijepit ke rentang aman.
+    pub fn load(&mut self, save: &SaveState) {
+        self.state.hp = save.hp.clamp(1, self.state.max_hp);
+        self.state.seeds = save.seeds.clamp(0, 999);
+        self.state.wheat = save.wheat.clamp(0, 99_999);
+        self.state.crystal = save.crystal.clamp(0, 99_999);
+        self.state.potion = save.potion.clamp(0, 99);
+        self.state.day = save.day.max(1);
+        if save.time_of_day.is_finite() {
+            self.state.time_of_day = save.time_of_day.rem_euclid(1.0);
+        }
+        self.state.wave_active = false;
+        self.player.pos = Vec2::new(
+            if save.px.is_finite() { save.px } else { 0.0 },
+            if save.pz.is_finite() { save.pz } else { 0.0 },
+        )
+        .clamped(-WORLD_LIMIT, WORLD_LIMIT);
+        for (plot, saved) in self.plots.iter_mut().zip(save.plots.iter()) {
+            plot.planted = saved.planted;
+            plot.stage = saved.stage.min(3);
+            plot.timer = if saved.timer.is_finite() {
+                saved.timer.clamp(0.0, GROW_STAGE_SECS)
+            } else {
+                0.0
+            };
+        }
+        self.enemies.clear();
+        self.drops.clear();
+    }
+
+    fn rng_next(&self) -> f32 {
+        let mut state = self.rng.get();
+        let value = xorshift(&mut state);
+        self.rng.set(state);
+        value
+    }
+}
+
+impl Default for World {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn menanam_menghabiskan_benih_dan_memanen_memberi_hasil() {
+        let mut world = World::new();
+        let plot = world.plots[0].clone();
+        world.player.pos = Vec2::new(plot.x, plot.z);
+
+        let seeds_before = world.state.seeds;
+        world.interact();
+        assert_eq!(world.state.seeds, seeds_before - 1);
+        assert!(world.plots[0].planted);
+
+        // Belum matang: panen ditolak.
+        world.interact();
+        assert_eq!(world.state.wheat, 0);
+
+        // Tumbuhkan sampai stage 3.
+        for _ in 0..3 {
+            world.plots[0].timer = GROW_STAGE_SECS;
+            world.update(0.016);
+        }
+        assert_eq!(world.plots[0].stage, 3);
+
+        world.interact();
+        assert_eq!(world.state.wheat, 2);
+        assert!(!world.plots[0].planted);
+    }
+
+    #[test]
+    fn serangan_membunuh_slime_dan_menjatuhkan_kristal() {
+        let mut world = World::new();
+        world.spawn_slime(1.0, 0.0, false);
+        world.attack();
+        assert_eq!(world.enemies.len(), 1);
+        // Cooldown harus selesai dulu sebelum serangan kedua.
+        for _ in 0..5 {
+            world.update(0.1);
+        }
+        world.player.pos = Vec2::new(world.enemies[0].x, world.enemies[0].z);
+        world.attack();
+        assert!(world.enemies.is_empty());
+        assert_eq!(world.drops.len(), 1);
+
+        world.player.pos = Vec2::new(world.drops[0].x, world.drops[0].z);
+        let before = world.state.crystal;
+        world.update(0.016);
+        assert_eq!(world.state.crystal, before + 1);
+        assert!(world.drops.is_empty());
+    }
+
+    #[test]
+    fn gelombang_selesai_memberi_tiga_kristal() {
+        let mut world = World::new();
+        world.player.pos = Vec2::new(PORTAL_X + 1.0, PORTAL_Z);
+        world.start_wave();
+        assert!(world.state.wave_active);
+        assert_eq!(world.enemies.len(), 3);
+
+        let before = world.state.crystal;
+        // Habisi semua slime gelombang.
+        while !world.enemies.is_empty() {
+            world.player.attack_cd = 0.0;
+            world.player.pos = Vec2::new(world.enemies[0].x, world.enemies[0].z);
+            world.enemies[0].hp = 1;
+            world.attack();
+        }
+        assert!(!world.state.wave_active);
+        assert_eq!(world.state.crystal, before + 3);
+    }
+
+    #[test]
+    fn pemain_dijepit_di_batas_dunia() {
+        let mut world = World::new();
+        world.set_input(BTN_RIGHT | BTN_DOWN);
+        for _ in 0..200 {
+            world.update(0.05);
+        }
+        assert!(world.player.pos.x <= WORLD_LIMIT);
+        assert!(world.player.pos.y <= WORLD_LIMIT);
+    }
+
+    #[test]
+    fn ramuan_menambah_nyawa_dan_mengurangi_stok() {
+        let mut world = World::new();
+        world.state.hp = 3;
+        world.use_potion();
+        assert_eq!(world.state.hp, 8);
+        assert_eq!(world.state.potion, 0);
+        world.use_potion();
+        assert_eq!(world.state.hp, 8);
+    }
+
+    #[test]
+    fn hari_berganti_setelah_satu_siklus() {
+        let mut world = World::new();
+        world.state.time_of_day = 0.9999;
+        world.update(0.1);
+        assert_eq!(world.state.day, 2);
+        assert!(world.state.time_of_day < 0.01);
+    }
+
+    #[test]
+    fn save_load_bolak_balik() {
+        let mut world = World::new();
+        world.state.hp = 4;
+        world.state.seeds = 2;
+        world.state.wheat = 7;
+        world.state.crystal = 9;
+        world.state.potion = 0;
+        world.state.day = 5;
+        world.state.time_of_day = 0.62;
+        world.player.pos = Vec2::new(-12.5, 21.0);
+        world.plots[2].planted = true;
+        world.plots[2].stage = 2;
+        world.plots[2].timer = 3.5;
+
+        let json = serde_json::to_string(&world.save()).unwrap();
+        let restored: SaveState = serde_json::from_str(&json).unwrap();
+        let mut fresh = World::new();
+        fresh.load(&restored);
+
+        assert_eq!(fresh.state.hp, 4);
+        assert_eq!(fresh.state.wheat, 7);
+        assert_eq!(fresh.state.day, 5);
+        assert!((fresh.player.pos.x - -12.5).abs() < 1e-4);
+        assert!(fresh.plots[2].planted);
+        assert_eq!(fresh.plots[2].stage, 2);
+    }
+
+    #[test]
+    fn load_menjepit_nilai_liar() {
+        let mut world = World::new();
+        let save = SaveState {
+            hp: 999,
+            px: f32::NAN,
+            pz: 10_000.0,
+            time_of_day: 9.5,
+            plots: vec![
+                PlotSave {
+                    planted: true,
+                    stage: 99,
+                    timer: f32::INFINITY,
+                };
+                PLOT_COUNT
+            ],
+            ..SaveState::default()
+        };
+        world.load(&save);
+        assert_eq!(world.state.hp, world.state.max_hp);
+        assert_eq!(world.player.pos.x, 0.0);
+        assert_eq!(world.player.pos.y, WORLD_LIMIT);
+        assert!(world.state.time_of_day < 1.0);
+        assert_eq!(world.plots[0].stage, 3);
+        assert_eq!(world.plots[0].timer, 0.0);
+    }
+
+    #[test]
+    fn prompt_muncul_di_dekat_petak_dan_portal() {
+        let mut world = World::new();
+        assert_eq!(world.prompt(), "");
+        let plot = world.plots[0].clone();
+        world.player.pos = Vec2::new(plot.x, plot.z);
+        assert!(world.prompt().contains("Tanam"));
+        world.player.pos = Vec2::new(PORTAL_X, PORTAL_Z);
+        assert!(world.prompt().contains("gelombang"));
+    }
+}
