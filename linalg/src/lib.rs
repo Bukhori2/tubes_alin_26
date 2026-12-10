@@ -8,10 +8,12 @@
 
 pub mod error;
 pub mod gauss;
+pub mod markov;
 pub mod matrix;
 
 pub use error::LinalgError;
 pub use gauss::Solution;
+pub use markov::{AbsorbingChain, MarkovChain};
 pub use matrix::Matrix;
 
 /// Toleransi numerik bawaan untuk perbandingan `f64`.
