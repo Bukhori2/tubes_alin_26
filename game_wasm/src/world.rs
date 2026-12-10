@@ -208,21 +208,35 @@ impl World {
         }
     }
 
+    /// Arah gerak di dunia dari input pemain, relatif terhadap kamera.
+    ///
+    /// Input dibaca dalam ruang layar (W = atas), lalu diputar balik dengan
+    /// `R(-yaw)` supaya "atas" di layar selalu menjadi arah gerak pemain
+    /// berapa pun rotasi kameranya. Normalisasi dilakukan di ruang layar agar
+    /// kecepatan diagonal tetap konsisten.
     fn input_direction(&self) -> Vec2 {
-        let mut dir = Vec2::ZERO;
+        let mut screen = Vec2::ZERO;
         if self.input_mask & BTN_UP != 0 {
-            dir.y -= 1.0;
+            screen.y -= 1.0;
         }
         if self.input_mask & BTN_DOWN != 0 {
-            dir.y += 1.0;
+            screen.y += 1.0;
         }
         if self.input_mask & BTN_LEFT != 0 {
-            dir.x -= 1.0;
+            screen.x -= 1.0;
         }
         if self.input_mask & BTN_RIGHT != 0 {
-            dir.x += 1.0;
+            screen.x += 1.0;
         }
-        dir
+        let screen = screen.normalize_or_zero();
+        if screen.norm() < 1e-6 {
+            return Vec2::ZERO;
+        }
+        let (sin, cos) = self.cam_yaw.sin_cos();
+        Vec2::new(
+            screen.x * cos + screen.y * sin,
+            -screen.x * sin + screen.y * cos,
+        )
     }
 
     // ------------------------------------------------------------- waktu dunia
@@ -780,6 +794,53 @@ mod tests {
         }
         assert!(world.player.pos.x <= WORLD_LIMIT);
         assert!(world.player.pos.y <= WORLD_LIMIT);
+    }
+
+    #[test]
+    fn tanpa_rotasi_kamera_input_sama_dengan_arah_lama() {
+        let mut world = World::new();
+        world.set_input(BTN_UP);
+        assert_eq!(world.input_direction(), Vec2::new(0.0, -1.0));
+        world.set_input(BTN_RIGHT);
+        assert_eq!(world.input_direction(), Vec2::new(1.0, 0.0));
+    }
+
+    #[test]
+    fn gerak_relatif_kamera_w_selalu_ke_atas_layar() {
+        use crate::render::Camera;
+
+        for yaw in [0.0, 0.7, std::f32::consts::FRAC_PI_2, 2.5, -1.3] {
+            let mut world = World::new();
+            world.cam_yaw = yaw;
+            // Fokus kamera tetap di titik awal agar posisi layar bisa dibandingkan.
+            let camera = Camera {
+                focus: Vec2::ZERO,
+                yaw,
+                zoom: 1.0,
+            };
+            let (_, before_y) = camera.project(world.player.pos.x, world.player.pos.y);
+
+            world.set_input(BTN_UP);
+            world.update(0.1);
+
+            let (_, after_y) = camera.project(world.player.pos.x, world.player.pos.y);
+            assert!(
+                after_y < before_y - 1.0,
+                "W harus bergerak ke atas layar (yaw={yaw})"
+            );
+        }
+    }
+
+    #[test]
+    fn gerak_relatif_kamera_kecepatan_diagonal_konsisten() {
+        let mut world = World::new();
+        world.cam_yaw = 0.9;
+        world.set_input(BTN_UP | BTN_RIGHT);
+        let dir = world.input_direction();
+        assert!(
+            (dir.norm() - 1.0).abs() < 1e-5,
+            "diagonal tidak boleh lebih cepat"
+        );
     }
 
     #[test]
