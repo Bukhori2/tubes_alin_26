@@ -14,6 +14,8 @@ const GRASS_ALT: Rgba = [82, 132, 67, 255];
 const PATH: Rgba = [138, 106, 72, 255];
 const DUNGEON: Rgba = [58, 50, 72, 255];
 const SOIL: Rgba = [107, 74, 47, 255];
+const WATER: Rgba = [64, 120, 190, 255];
+const WATER_LIGHT: Rgba = [116, 176, 224, 255];
 
 struct StackDraw<'a> {
     base_x: f32,
@@ -48,6 +50,26 @@ pub fn render(world: &World, assets: &Assets, canvas: &mut Canvas) {
             Vec2::new(plot.x, plot.z),
             Vec2::new(1.1, 1.1),
             SOIL,
+            light,
+        );
+    }
+
+    // Sungai di atas permukaan tanah: pita air + garis arus bergerak.
+    let river = &world.river;
+    canvas.draw_world_rect(
+        &cam,
+        Vec2::new(river.center_x, 0.0),
+        Vec2::new(river.half_width, 45.0),
+        WATER,
+        light,
+    );
+    for i in 0..6 {
+        let z = (i as f32 * 9.0 + world.elapsed * river.flow_speed * 2.0).rem_euclid(54.0) - 27.0;
+        canvas.draw_world_rect(
+            &cam,
+            Vec2::new(river.center_x, z),
+            Vec2::new(river.half_width * 0.4, 0.8),
+            WATER_LIGHT,
             light,
         );
     }
@@ -374,5 +396,21 @@ mod tests {
         // Pastikan ada variasi warna (bukan satu warna rata).
         let first = &canvas.pixels[0..4];
         assert!(canvas.pixels.as_chunks::<4>().0.iter().any(|p| p != first));
+    }
+
+    #[test]
+    fn sungai_tergambar_biru_di_layar() {
+        let mut world = World::new();
+        world.player.pos = Vec2::new(-5.0, 0.0);
+        let assets = Assets::load();
+        let mut canvas = Canvas::new(VIEW_W, VIEW_H);
+        render(&world, &assets, &mut canvas);
+        // Titik tengah sungai (x = -9) relatif pemain (-5) -> 40 px ke kiri.
+        let index = (90 * VIEW_W + 120) * 4;
+        let pixel = &canvas.pixels[index..index + 4];
+        assert!(
+            pixel[2] > pixel[0] + 20,
+            "air harus kebiruan, dapat {pixel:?}"
+        );
     }
 }

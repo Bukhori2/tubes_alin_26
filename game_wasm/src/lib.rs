@@ -7,6 +7,7 @@ mod assets;
 mod dungeon;
 mod math;
 mod render;
+mod river;
 mod save;
 mod scene;
 mod tuning;

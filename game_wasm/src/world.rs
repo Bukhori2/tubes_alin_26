@@ -9,6 +9,7 @@ use linalg::RVec;
 
 use crate::dungeon::{DungeonMap, STATE_HOME, STATE_NAMES, STATE_STAIRS, STATE_TRAP};
 use crate::math::Vec2;
+use crate::river::{River, WASH_OUT_SECS};
 use crate::save::{PlotSave, SaveState, SAVE_VERSION};
 use crate::tuning::{TuningReport, TuningTable};
 use crate::weather::Weather;
@@ -25,7 +26,7 @@ pub const HOUSE_Z: f32 = -8.0;
 pub const TREE_SPOTS: [(f32, f32); 10] = [
     (-20.0, -14.0),
     (-24.0, 8.0),
-    (-8.0, -18.0),
+    (-2.0, -18.0),
     (16.0, 10.0),
     (22.0, -4.0),
     (18.0, 18.0),
@@ -111,6 +112,8 @@ pub struct Enemy {
 pub struct Drop {
     pub x: f32,
     pub z: f32,
+    /// Lama item sudah hanyut di sungai (untuk terdampar di tepi).
+    pub in_river: f32,
 }
 
 pub struct World {
@@ -121,6 +124,7 @@ pub struct World {
     pub drops: Vec<Drop>,
     pub weather: Weather,
     pub wind: Wind,
+    pub river: River,
     pub dungeon: DungeonMap,
     pub tuning: TuningTable,
     pub last_tuning: Option<TuningReport>,
@@ -178,6 +182,7 @@ impl World {
             drops: Vec::new(),
             weather: Weather::new(),
             wind: Wind::new(),
+            river: River::new(),
             dungeon: DungeonMap::new(),
             tuning: TuningTable::new(RVec([0.0; 3])),
             last_tuning: None,
@@ -328,13 +333,21 @@ impl World {
             self.toast_timer -= dt;
         }
 
-        // Gerak pemain, dimodulasi angin.
+        // Gerak pemain, dimodulasi angin dan dihalangi sungai.
         let move_dir = self.input_direction();
         self.player.moving = move_dir.norm() > 0.0;
         if self.player.moving {
             let speed = PLAYER_SPEED * self.wind.speed_factor(move_dir);
             let step = move_dir.normalize_or_zero().scale(speed * dt);
-            self.player.pos = self.player.pos.add(step).clamped(-WORLD_LIMIT, WORLD_LIMIT);
+            let mut next = self.player.pos.add(step);
+            // Coba tiap sumbu terpisah agar pemain meluncur di tepian sungai.
+            if self.river.blocks(next.x, self.player.pos.y, false) {
+                next.x = self.player.pos.x;
+            }
+            if self.river.blocks(next.x, next.y, false) {
+                next.y = self.player.pos.y;
+            }
+            self.player.pos = next.clamped(-WORLD_LIMIT, WORLD_LIMIT);
             self.player.anim_timer += dt;
         }
 
@@ -395,10 +408,22 @@ impl World {
             self.spawn_timer = self.spawn_timer.max(2.0);
         }
 
-        // Ambil kristal jatuhan.
+        // Kristal jatuhan: hanyut di sungai, terdampar di tepi, atau diambil.
         let mut i = 0;
         while i < self.drops.len() {
-            let drop = self.drops[i];
+            let drop = &mut self.drops[i];
+            if self.river.contains(drop.x, drop.z) {
+                let (x, z) = self.river.advect(drop.x, drop.z, dt);
+                drop.x = x;
+                drop.z = z;
+                drop.in_river += dt;
+                if drop.in_river >= WASH_OUT_SECS {
+                    drop.x = self.river.bank_x(self.player.pos.x);
+                    drop.in_river = 0.0;
+                }
+            } else {
+                drop.in_river = 0.0;
+            }
             if Vec2::new(drop.x, drop.z).distance_to(self.player.pos) < 1.6 {
                 self.drops.remove(i);
                 self.state.crystal += 1;
@@ -472,6 +497,7 @@ impl World {
             self.drops.push(Drop {
                 x: enemy.x,
                 z: enemy.z,
+                in_river: 0.0,
             });
             if enemy.from_wave {
                 let remaining = self.enemies.iter().filter(|e| e.from_wave).count();
@@ -868,6 +894,51 @@ mod tests {
         assert!(
             tailwind.player.pos.x > headwind.player.pos.x,
             "angin searah harus lebih cepat daripada berlawanan"
+        );
+    }
+
+    #[test]
+    fn sungai_menghalangi_pemain_menyeberang() {
+        use crate::river::{RIVER_CENTER_X, RIVER_HALF_WIDTH};
+
+        let mut world = World::new();
+        world.set_input(BTN_LEFT);
+        for _ in 0..400 {
+            world.update(0.05);
+        }
+        assert!(
+            world.player.pos.x >= RIVER_CENTER_X + RIVER_HALF_WIDTH - 0.2,
+            "pemain berhenti di tepi timur, posisi {}",
+            world.player.pos.x
+        );
+        assert!(world.player.pos.x < 0.0, "pemain tetap bergerak ke barat");
+    }
+
+    #[test]
+    fn kristal_di_sungai_hanyut_dan_terdampar_di_tepi() {
+        use crate::river::{RIVER_CENTER_X, RIVER_HALF_WIDTH};
+
+        let mut world = World::new();
+        world.drops.push(Drop {
+            x: RIVER_CENTER_X,
+            z: 0.0,
+            in_river: 0.0,
+        });
+        let z_before = world.drops[0].z;
+        world.update(0.1);
+        assert!(
+            world.drops[0].z > z_before,
+            "item harus hanyut mengikuti arus"
+        );
+
+        // Setelah cukup lama hanyut, item terdampar di tepi sisi pemain.
+        for _ in 0..(WASH_OUT_SECS as usize * 10 + 5) {
+            world.update(0.1);
+        }
+        assert!(
+            world.drops[0].x > RIVER_CENTER_X + RIVER_HALF_WIDTH,
+            "item harus terdampar di tepi timur, x = {}",
+            world.drops[0].x
         );
     }
 
