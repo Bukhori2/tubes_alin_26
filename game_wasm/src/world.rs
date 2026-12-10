@@ -5,9 +5,12 @@
 
 use std::cell::Cell;
 
+use linalg::RVec;
+
 use crate::dungeon::{DungeonMap, STATE_HOME, STATE_NAMES, STATE_STAIRS, STATE_TRAP};
 use crate::math::Vec2;
 use crate::save::{PlotSave, SaveState, SAVE_VERSION};
+use crate::tuning::{TuningReport, TuningTable};
 use crate::weather::Weather;
 
 pub const WORLD_LIMIT: f32 = 38.0;
@@ -51,6 +54,9 @@ pub const ZOOM_MAX: f32 = 2.2;
 
 /// Waktu dunia yang dihabiskan per langkah penelusuran gema (fraksi hari).
 pub const STEP_TIME_COST: f32 = 0.002;
+
+/// Jarak maksimum ke Meja Tuning (di rumah) agar tombol T berfungsi.
+pub const TUNE_RANGE: f32 = 3.5;
 
 pub const BTN_UP: u8 = 1 << 0;
 pub const BTN_DOWN: u8 = 1 << 1;
@@ -114,6 +120,8 @@ pub struct World {
     pub drops: Vec<Drop>,
     pub weather: Weather,
     pub dungeon: DungeonMap,
+    pub tuning: TuningTable,
+    pub last_tuning: Option<TuningReport>,
     pub cam_yaw: f32,
     pub zoom: f32,
     pub input_mask: u8,
@@ -168,6 +176,8 @@ impl World {
             drops: Vec::new(),
             weather: Weather::new(),
             dungeon: DungeonMap::new(),
+            tuning: TuningTable::new(RVec([0.0; 3])),
+            last_tuning: None,
             cam_yaw: 0.0,
             zoom: 1.0,
             input_mask: 0,
@@ -497,6 +507,33 @@ impl World {
         }
     }
 
+    /// Setel Meja Tuning di dekat rumah (tombol T): target acak dibulatkan
+    /// -3..=3, lalu kombinasi bahan terbaik dihitung otomatis.
+    pub fn tune(&mut self) {
+        if Vec2::new(HOUSE_X, HOUSE_Z).distance_to(self.player.pos) >= TUNE_RANGE {
+            self.toast("Meja Tuning ada di dekat rumah.");
+            return;
+        }
+        let target = RVec([
+            (self.rng_next() * 7.0).floor() as f64 - 3.0,
+            (self.rng_next() * 7.0).floor() as f64 - 3.0,
+            (self.rng_next() * 7.0).floor() as f64 - 3.0,
+        ]);
+        self.tuning.target = target;
+        let (coeffs, result) = self.tuning.best_fit();
+        if result.residual_norm < 1e-6 {
+            self.state.crystal += 2;
+            self.toast("Nada selaras sempurna! Kristal +2.");
+        } else {
+            self.toast(&format!("Sisa disonansi: {:.2}", result.residual_norm));
+        }
+        self.last_tuning = Some(TuningReport {
+            target,
+            coeffs,
+            residual_norm: result.residual_norm,
+        });
+    }
+
     pub fn start_wave(&mut self) {
         if self.state.wave_active {
             self.toast("Gelombang masih berlangsung.");
@@ -783,6 +820,21 @@ mod tests {
         let total_after = world.state.day as f32 + world.state.time_of_day;
         assert!(total_after > total_before, "waktu dunia harus maju");
         assert!(world.state.hp >= 1, "jebakan tidak boleh mematikan");
+    }
+
+    #[test]
+    fn tune_di_dekat_rumah_memberi_hasil() {
+        let mut world = World::new();
+        world.tune();
+        assert!(world.last_tuning.is_none(), "jauh dari rumah tidak berefek");
+
+        world.player.pos = Vec2::new(HOUSE_X, HOUSE_Z);
+        let before = world.state.crystal;
+        world.tune();
+        let report = world.last_tuning.clone().expect("tuning tercatat");
+        // Bahan a,b,c,d merentang R³ sehingga selalu cocok sempurna.
+        assert!(report.residual_norm < 1e-6);
+        assert_eq!(world.state.crystal, before + 2);
     }
 
     #[test]

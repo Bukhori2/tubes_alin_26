@@ -9,6 +9,7 @@ mod math;
 mod render;
 mod save;
 mod scene;
+mod tuning;
 mod weather;
 mod world;
 
@@ -62,6 +63,11 @@ impl GameEngine {
     /// Telusuri gema di dekat portal (tombol F).
     pub fn explore(&mut self) {
         self.world.explore();
+    }
+
+    /// Setel Meja Tuning di dekat rumah (tombol T).
+    pub fn tune(&mut self) {
+        self.world.tune();
     }
 
     pub fn attack(&mut self) {
