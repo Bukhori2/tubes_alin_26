@@ -6,16 +6,20 @@
 //! Semua komentar dokumentasi memakai bahasa Indonesia; nama API bahasa
 //! Inggris.
 
+pub mod eigen;
 pub mod error;
 pub mod gauss;
 pub mod markov;
+pub mod mat2;
 pub mod matrix;
 pub mod spaces;
 pub mod vector_space;
 
+pub use eigen::{eigen2, power_iteration, Eigen2};
 pub use error::LinalgError;
 pub use gauss::Solution;
 pub use markov::{AbsorbingChain, MarkovChain};
+pub use mat2::Mat2;
 pub use matrix::Matrix;
 pub use spaces::{Poly, RVec};
 pub use vector_space::{FiniteDim, InnerProduct, VectorSpace};
