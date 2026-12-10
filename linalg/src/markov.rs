@@ -182,6 +182,11 @@ impl AbsorbingChain {
         })
     }
 
+    /// Matriks transisi.
+    pub fn matrix(&self) -> &Matrix {
+        &self.p
+    }
+
     /// Indeks state transien, urut naik.
     pub fn transient(&self) -> &[usize] {
         &self.transient

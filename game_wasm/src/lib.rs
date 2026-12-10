@@ -4,6 +4,7 @@
 //! hanya meneruskan input, membaca framebuffer, dan memperbarui HUD DOM.
 
 mod assets;
+mod dungeon;
 mod math;
 mod render;
 mod save;
@@ -56,6 +57,11 @@ impl GameEngine {
 
     pub fn interact(&mut self) {
         self.world.interact();
+    }
+
+    /// Telusuri gema di dekat portal (tombol F).
+    pub fn explore(&mut self) {
+        self.world.explore();
     }
 
     pub fn attack(&mut self) {

@@ -5,6 +5,7 @@
 
 use std::cell::Cell;
 
+use crate::dungeon::{DungeonMap, STATE_HOME, STATE_NAMES, STATE_STAIRS, STATE_TRAP};
 use crate::math::Vec2;
 use crate::save::{PlotSave, SaveState, SAVE_VERSION};
 use crate::weather::Weather;
@@ -47,6 +48,9 @@ pub const INTERACT_PORTAL_RANGE: f32 = 3.0;
 pub const MAX_ENEMIES: usize = 6;
 pub const ZOOM_MIN: f32 = 0.6;
 pub const ZOOM_MAX: f32 = 2.2;
+
+/// Waktu dunia yang dihabiskan per langkah penelusuran gema (fraksi hari).
+pub const STEP_TIME_COST: f32 = 0.002;
 
 pub const BTN_UP: u8 = 1 << 0;
 pub const BTN_DOWN: u8 = 1 << 1;
@@ -109,6 +113,7 @@ pub struct World {
     pub enemies: Vec<Enemy>,
     pub drops: Vec<Drop>,
     pub weather: Weather,
+    pub dungeon: DungeonMap,
     pub cam_yaw: f32,
     pub zoom: f32,
     pub input_mask: u8,
@@ -162,6 +167,7 @@ impl World {
             enemies: Vec::new(),
             drops: Vec::new(),
             weather: Weather::new(),
+            dungeon: DungeonMap::new(),
             cam_yaw: 0.0,
             zoom: 1.0,
             input_mask: 0,
@@ -461,6 +467,36 @@ impl World {
         self.toast("Ramuan diminum: +5 nyawa.");
     }
 
+    /// Telusuri gema di portal (tombol F): satu jalan acak ruang penyerap.
+    ///
+    /// Menghabiskan waktu dunia sebanding jumlah langkah; Tangga memberi
+    /// +2 kristal, Jebakan -2 HP (tidak mematikan), Pulang tanpa efek.
+    pub fn explore(&mut self) {
+        if Vec2::new(PORTAL_X, PORTAL_Z).distance_to(self.player.pos) >= INTERACT_PORTAL_RANGE {
+            self.toast("Tidak ada gema di sini. Dekati portal.");
+            return;
+        }
+        let outcome = self.dungeon.simulate(&mut || self.rng_next());
+        self.advance_time(outcome.steps as f32 * STEP_TIME_COST);
+        let place = STATE_NAMES[outcome.end];
+        match outcome.end {
+            STATE_STAIRS => {
+                self.state.crystal += 2;
+                self.toast(&format!("Gema berakhir di {place}: kristal +2."));
+            }
+            STATE_TRAP => {
+                self.state.hp = (self.state.hp - 2).max(1);
+                self.toast(&format!("Gema berakhir di {place}: nyawa -2."));
+            }
+            STATE_HOME => {
+                self.toast(&format!("Gema berakhir di {place}. Tidak ada yang dibawa."));
+            }
+            _ => {
+                self.toast(&format!("Gema berakhir di {place}."));
+            }
+        }
+    }
+
     pub fn start_wave(&mut self) {
         if self.state.wave_active {
             self.toast("Gelombang masih berlangsung.");
@@ -727,6 +763,26 @@ mod tests {
         world.update(0.1);
         assert_eq!(world.state.day, 2);
         assert!(world.state.time_of_day < 0.01);
+    }
+
+    #[test]
+    fn explore_memajukan_waktu_dan_tidak_membunuh() {
+        let mut world = World::new();
+        // Jauh dari portal: tidak terjadi apa-apa.
+        let time_before = world.state.time_of_day;
+        world.explore();
+        assert_eq!(world.state.time_of_day, time_before);
+
+        world.player.pos = Vec2::new(PORTAL_X, PORTAL_Z);
+        world.state.hp = 2;
+        world.state.time_of_day = 0.2;
+        let total_before = world.state.day as f32 + world.state.time_of_day;
+        for _ in 0..20 {
+            world.explore();
+        }
+        let total_after = world.state.day as f32 + world.state.time_of_day;
+        assert!(total_after > total_before, "waktu dunia harus maju");
+        assert!(world.state.hp >= 1, "jebakan tidak boleh mematikan");
     }
 
     #[test]
