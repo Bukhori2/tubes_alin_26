@@ -4,6 +4,10 @@ Prototipe web game V-Resonance: sprite pixel 2D ditumpuk menjadi objek 3D semu
 (**sprite stacking**) di dalam engine **Rust + WebAssembly**, dengan **server Axum
 + SQLite** untuk akun dan simpanan progres.
 
+Di atas fondasi itu berjalan sistem RPG lengkap: item & inventori, equipment,
+crafting, quest, NPC, ekonomi, lima lapisan kedalaman dengan boss, Gerbang
+Eigen, dan dua ending cerita.
+
 ## Tech stack
 
 | Lapisan | Teknologi |
@@ -44,11 +48,12 @@ kembali. Port bisa diganti lewat `V_RESONANCE_PORT`.
 | --- | --- |
 | WASD / panah | Bergerak (relatif kamera: W selalu ke atas layar) |
 | Spasi / J | Menyerang |
-| E | Menanam / memanen / gelombang di portal / bangun jembatan |
+| E | Menanam / memanen / gelombang di portal / bangun jembatan / craft / bicara NPC |
 | Q | Minum ramuan |
 | F | Menelusuri gema di portal |
-| T | Menyetel Meja Tuning di rumah |
+| T | Meja Tuning di rumah / uji vektor Gerbang Eigen |
 | C | Buka/tutup codex aljabar linear |
+| I | Buka/tutup panel inventori & resep crafting |
 | Drag mouse | Memutar kamera |
 | Scroll | Zoom |
 
@@ -56,6 +61,12 @@ Mekanik dunia: angin (dari cuaca) mempercepat/memperlambat gerak sesuai arahnya;
 sungai tidak bisa dimasuki dan menghanyutkan item yang jatuh ke arusnya; Jembatan
 Resonansi dibangun dengan memilih dua papan sebagai basis dan memasukkan
 koordinat target dalam basis itu.
+
+Di permukaan ada tiga stasiun crafting (Workbench, Furnace, Altar) dan tiga NPC
+(Mira pedagang, Toran pandai besi, Sela penjaga gerbang) plus Nyx utusan Abbys di
+tepi portal. Portal membuka lima lapisan kedalaman berurutan: tiap gelombang
+memunculkan boss; mengalahkan boss membuka lapisan berikutnya, dan boss
+terakhir menentukan ending.
 
 ## Struktur
 
@@ -77,14 +88,17 @@ koordinat target dalam basis itu.
 ├── game_wasm/               # Engine game Rust → WASM
 │   └── src/
 │       ├── lib.rs           # API wasm-bindgen (GameEngine)
-│       ├── world.rs         # Simulasi: pemain, musuh, kebun, waktu, combat
+│       ├── world.rs         # Simulasi: pemain, musuh, kebun, waktu, combat, RPG
+│       ├── systems.rs       # Item, inventori, equipment, crafting, quest, NPC
+│       ├── depth.rs         # Lima lapisan kedalaman, boss, dua ending
+│       ├── gate.rs          # Gerbang Eigen (uji vektor eigen)
 │       ├── scene.rs         # Menyusun frame: tanah, objek, urutan gambar
 │       ├── render.rs        # Framebuffer, raster sprite, kamera 2.5D (Mat2)
 │       ├── weather.rs       # Cuaca sebagai MarkovChain
 │       ├── dungeon.rs       # Ruang gema sebagai AbsorbingChain
 │       ├── tuning.rs        # Meja Tuning berbasis ruang vektor
 │       ├── assets.rs        # Memuat sprite PNG yang ditanam ke binary
-│       ├── save.rs          # Bentuk data simpanan (JSON)
+│       ├── save.rs          # Bentuk data simpanan (JSON, versi 3)
 │       └── math.rs          # Vektor 2D
 ├── server/                  # Backend Axum + SQLite
 │   └── src/main.rs
@@ -98,9 +112,9 @@ koordinat target dalam basis itu.
 ## Aljabar linear
 
 `linalg/` adalah library murni Rust tanpa dependency yang dipakai game untuk
-kamera (`Mat2`), cuaca Markov, ruang gema (rantai penyerap), dan Meja Tuning
-(proyeksi ruang vektor). Pemetaan materi ke tes ada di
-[`linalg/TRACEABILITY.md`](linalg/TRACEABILITY.md).
+kamera (`Mat2`), cuaca Markov, ruang gema (rantai penyerap), Meja Tuning
+(proyeksi ruang vektor), dan Gerbang Eigen (analisis eigen 2×2). Pemetaan materi
+ke tes ada di [`linalg/TRACEABILITY.md`](linalg/TRACEABILITY.md).
 
 ```bash
 cd linalg
@@ -109,8 +123,23 @@ cargo clippy --all-targets -- -D warnings
 cargo check --target wasm32-unknown-unknown
 ```
 
-Tombol baru di game: **F** menelusuri gema di portal, **T** menyetel Meja Tuning
-di dekat rumah, **C** membuka panel codex berisi matriks dan distribusi.
+Tombol di game: **F** menelusuri gema di portal, **T** menyetel Meja Tuning di
+dekat rumah atau menguji vektor di Gerbang Eigen, **C** membuka panel codex
+berisi matriks dan distribusi, **I** membuka panel inventori dan resep crafting.
+
+## Sistem RPG
+
+| Sistem | Isi |
+| --- | --- |
+| Item & inventori | Katalog 16 item (senjata, armor, aksesori, konsumabel, bahan); inventori 24 slot dengan penumpukan otomatis |
+| Equipment | Slot senjata/armor/aksesori; bonus serang & bertahan langsung memengaruhi combat |
+| Crafting | 8 resep di 3 stasiun: Workbench, Furnace, Altar (panel **I**) |
+| Quest | 6 quest otomatis (panen, membunuh, kristal, crafting, bicara NPC, gema) dengan hadiah koin/item |
+| NPC & relasi | Mira, Toran, Sela, Nyx - tiap NPC punya peran dan menaikkan relasi saat diajak bicara |
+| Ekonomi | Koin dari quest, penjualan panen ke Mira, dan pembelian benih/gear |
+| Kedalaman | 5 lapisan (Root Hollow s/d Shadow Below) dengan musuh dan boss yang makin kuat |
+| Ending | Dua akhir: *Segel Kembali* atau *Sambung Kembali* (ditentukan relasi Nyx vs Sela) |
+| Save | JSON versi 3: inventori, equipment, koin, quest, relasi, kedalaman, gerbang, ending |
 
 Diverifikasi dengan **rustc 1.100.1**. Kode render memakai `slice::as_chunks`
 sehingga butuh Rust yang cukup baru - jangan turunkan versi toolchain.
@@ -142,4 +171,7 @@ engine di tabel `player_saves`.
 
 - Sprite dibuat dengan palet terbatas (`assets/sprites/palette.json`) dan bisa
   dirapikan di Aseprite.
+- 81 unit test engine lulus (`cargo test` di `game_wasm/`), ditambah test
+  library `linalg/`.
+- Save versi lama tetap bisa dimuat: field baru memakai nilai default.
 - Ini prototipe inti; konten penuh mengikuti dokumen di `docs/`.

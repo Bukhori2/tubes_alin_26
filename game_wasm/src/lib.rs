@@ -5,12 +5,15 @@
 
 mod assets;
 mod bridge;
+mod depth;
 mod dungeon;
+mod gate;
 mod math;
 mod render;
 mod river;
 mod save;
 mod scene;
+mod systems;
 mod tuning;
 mod weather;
 mod wind;
@@ -129,6 +132,135 @@ impl GameEngine {
         self.world.state.potion
     }
 
+    // -------------------------------------------------------------- sistem RPG
+
+    pub fn get_coins(&self) -> i32 {
+        self.world.coins
+    }
+
+    pub fn get_quest_summary(&self) -> String {
+        self.world.quests.active_summary()
+    }
+
+    /// Inventori sebagai JSON `[{id, count}, ...]`.
+    pub fn get_inventory_json(&self) -> String {
+        serde_json::to_string(&self.world.inventory).unwrap_or_default()
+    }
+
+    /// Equipment aktif sebagai JSON `{weapon, armor, accessory}`.
+    pub fn get_equipment_json(&self) -> String {
+        serde_json::to_string(&self.world.equipment).unwrap_or_default()
+    }
+
+    /// Pasang item dari inventori ke slot equipment-nya.
+    pub fn equip_item(&mut self, id: &str) -> bool {
+        self.world
+            .equipment
+            .equip(id, &mut self.world.inventory)
+            .is_ok()
+    }
+
+    pub fn get_depth_name(&self) -> String {
+        let layer = depth::layer(self.world.depth);
+        format!("{} ({})", layer.name, layer.theme)
+    }
+
+    pub fn get_ending_label(&self) -> String {
+        self.world.ending.label().to_string()
+    }
+
+    pub fn get_ending_epilogue(&self) -> String {
+        self.world.ending.epilogue().to_string()
+    }
+
+    /// Status Gerbang Eigen sebagai JSON.
+    pub fn get_gate_json(&self) -> String {
+        serde_json::json!({
+            "matrix": self.world.gate.matrix_rows(),
+            "open": self.world.gate.open,
+            "attempt": self.world.gate.attempt,
+        })
+        .to_string()
+    }
+
+    /// Daftar resep beserta kecukupan bahan saat ini.
+    pub fn get_recipes_json(&self) -> String {
+        let recipes: Vec<_> = systems::RECIPES
+            .iter()
+            .map(|recipe| {
+                let name = systems::item_def(recipe.output)
+                    .map(|def| def.name)
+                    .unwrap_or(recipe.output);
+                let cost: Vec<_> = recipe
+                    .cost
+                    .iter()
+                    .map(|(id, amount)| {
+                        serde_json::json!({
+                            "id": id,
+                            "amount": amount,
+                            "have": self.world.have_count(id),
+                        })
+                    })
+                    .collect();
+                serde_json::json!({
+                    "id": recipe.id,
+                    "station": recipe.station.label(),
+                    "output": recipe.output,
+                    "output_name": name,
+                    "output_count": recipe.output_count,
+                    "cost": cost,
+                    "affordable": recipe
+                        .cost
+                        .iter()
+                        .all(|(id, amount)| self.world.have_count(id) >= *amount),
+                })
+            })
+            .collect();
+        serde_json::json!(recipes).to_string()
+    }
+
+    /// Craft satu resep berdasarkan id (harus dekat stasiunnya).
+    pub fn craft_recipe(&mut self, id: &str) -> bool {
+        self.world.craft_recipe(id)
+    }
+
+    /// Katalog item sebagai JSON (untuk panel inventori/kodeks).
+    pub fn get_catalog_json(&self) -> String {
+        let items: Vec<_> = systems::CATALOG
+            .iter()
+            .map(|def| {
+                serde_json::json!({
+                    "id": def.id,
+                    "name": def.name,
+                    "kind": format!("{:?}", def.kind),
+                    "rarity": def.rarity.label(),
+                    "attack": def.attack,
+                    "defense": def.defense,
+                    "price": def.price,
+                })
+            })
+            .collect();
+        serde_json::json!(items).to_string()
+    }
+
+    /// Daftar NPC sebagai JSON.
+    pub fn get_npcs_json(&self) -> String {
+        let npcs: Vec<_> = systems::NPCS
+            .iter()
+            .map(|npc| {
+                serde_json::json!({
+                    "id": npc.id,
+                    "name": npc.name,
+                    "faction": npc.faction,
+                    "x": npc.x,
+                    "z": npc.z,
+                    "affinity": self.world.relations.get(npc.id),
+                })
+            })
+            .collect();
+        serde_json::json!(npcs).to_string()
+    }
+
     pub fn get_day(&self) -> u32 {
         self.world.state.day
     }
@@ -223,6 +355,17 @@ impl GameEngine {
                 "last_coeffs": last.map(|report| report.coeffs.clone()),
                 "last_residual": last.map(|report| report.residual_norm),
             },
+            "depth": {
+                "index": self.world.depth,
+                "name": depth::layer(self.world.depth).name,
+                "cleared": self.world.cleared,
+            },
+            "gate": {
+                "matrix": self.world.gate.matrix_rows(),
+                "open": self.world.gate.open,
+            },
+            "quest": self.world.quests.active_summary(),
+            "ending": self.world.ending.label(),
         });
         json.to_string()
     }

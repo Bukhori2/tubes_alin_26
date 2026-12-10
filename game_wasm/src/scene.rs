@@ -210,15 +210,16 @@ pub fn render(world: &World, assets: &Assets, canvas: &mut Canvas) {
         } else {
             &assets.slime_idle
         };
+        let (layers, scale) = if enemy.boss { (9, 2.6) } else { (5, 1.4) };
         push(
             &mut stacks,
             &cam,
             Vec2::new(enemy.x, enemy.z),
             SpriteStack {
                 sprite,
-                layers: 5,
+                layers,
                 spacing: 1.2,
-                scale: 1.4,
+                scale,
                 base_shade: 0.6,
             },
             0.0,
@@ -243,6 +244,27 @@ pub fn render(world: &World, assets: &Assets, canvas: &mut Canvas) {
             0.0,
             0.0,
             bob,
+        );
+    }
+
+    // Gerbang Eigen: kristal besar berdenyut; menyala penuh saat terbuka.
+    {
+        let pulse = ((world.elapsed * 2.0).sin() * 1.0 + 1.0) * 0.5;
+        let gate_pos = Vec2::new(crate::world::GATE_POS.0, crate::world::GATE_POS.1);
+        push(
+            &mut stacks,
+            &cam,
+            gate_pos,
+            SpriteStack {
+                sprite: &assets.crystal,
+                layers: if world.gate.open { 9 } else { 5 },
+                spacing: 1.4,
+                scale: 2.4 + pulse * 0.3,
+                base_shade: if world.gate.open { 1.0 } else { 0.55 },
+            },
+            0.0,
+            if world.gate.open { 1.0 } else { 0.0 },
+            pulse * 2.0,
         );
     }
 

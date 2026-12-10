@@ -1,0 +1,110 @@
+{
+  "command": ["C:\\Users\\muham\\AppData\\Roaming\\Python\\Python314\\Scripts\\uv.exe", "run", "-m", "aseprite_mcp"],
+  "cwd": "C:\\Users\\muham\\Downloads\\aseprite-mcp",
+  "env": {
+    "ASEPRITE_PATH": "C:\\Users\\muham\\Downloads\\aseprite\\build\\bin\\aseprite.exe"
+  },
+  "steps": [
+    {
+      "tool": "create_canvas",
+      "args": { "width": 64, "height": 108, "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_idle.aseprite" }
+    },
+    {
+      "tool": "import_image_as_layer",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_idle.aseprite",
+        "image_path": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/frames/idle_1.png",
+        "layer_name": "IDLE", "frame_index": 1, "x": 0, "y": 0
+      }
+    },
+    {
+      "tool": "add_frame",
+      "args": { "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_idle.aseprite" }
+    },
+    {
+      "tool": "import_image_as_layer",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_idle.aseprite",
+        "image_path": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/frames/idle_2.png",
+        "layer_name": "IDLE", "frame_index": 2, "x": 0, "y": 0
+      }
+    },
+    {
+      "tool": "set_frame_duration_all",
+      "args": { "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_idle.aseprite", "duration_ms": 500 }
+    },
+    {
+      "tool": "set_tag",
+      "args": { "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_idle.aseprite", "name": "idle", "from_frame": 1, "to_frame": 2 }
+    },
+    {
+      "tool": "export_animation",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_idle.aseprite",
+        "output_filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_idle_4x.gif",
+        "tag": "idle", "scale": 4
+      }
+    },
+    {
+      "tool": "create_canvas",
+      "args": { "width": 64, "height": 108, "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_walk.aseprite" }
+    },
+    {
+      "tool": "import_image_as_layer",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_walk.aseprite",
+        "image_path": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/frames/walk_1.png",
+        "layer_name": "WALK", "frame_index": 1, "x": 0, "y": 0
+      }
+    },
+    {
+      "tool": "add_frames",
+      "args": { "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_walk.aseprite", "count": 3 }
+    },
+    {
+      "tool": "import_image_as_layer",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_walk.aseprite",
+        "image_path": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/frames/walk_2.png",
+        "layer_name": "WALK", "frame_index": 2, "x": 0, "y": 0
+      }
+    },
+    {
+      "tool": "import_image_as_layer",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_walk.aseprite",
+        "image_path": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/frames/walk_3.png",
+        "layer_name": "WALK", "frame_index": 3, "x": 0, "y": 0
+      }
+    },
+    {
+      "tool": "import_image_as_layer",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_walk.aseprite",
+        "image_path": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/frames/walk_4.png",
+        "layer_name": "WALK", "frame_index": 4, "x": 0, "y": 0
+      }
+    },
+    {
+      "tool": "set_frame_duration_all",
+      "args": { "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_walk.aseprite", "duration_ms": 140 }
+    },
+    {
+      "tool": "set_tag",
+      "args": { "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_walk.aseprite", "name": "walk", "from_frame": 1, "to_frame": 4 }
+    },
+    {
+      "tool": "export_animation",
+      "args": {
+        "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_walk.aseprite",
+        "output_filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_walk_4x.gif",
+        "tag": "walk", "scale": 4
+      }
+    },
+    {
+      "tool": "get_sprite_info",
+      "args": { "filename": "E:/D/Kuliah/ALIN PR/v-resonance/assets/characters/pixie_walk.aseprite" },
+      "maxChars": 1200
+    }
+  ]
+}

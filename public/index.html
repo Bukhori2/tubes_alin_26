@@ -73,6 +73,20 @@
     #codex[hidden] { display: none; }
     #codex pre { margin: 0; white-space: pre-wrap; }
 
+    #inventory {
+      position: absolute; top: 70px; right: 12px; width: min(92vw, 340px); max-height: 68vh; overflow: auto;
+      pointer-events: auto; font-size: 11px; line-height: 1.5;
+    }
+    #inventory[hidden] { display: none; }
+    #inventory pre { margin: 0 0 6px; white-space: pre-wrap; }
+    #inventory .recipe { border-top: 1px dashed #7a5230; padding: 5px 0; }
+    #inventory .row { display: flex; justify-content: space-between; gap: 8px; }
+    #inventory button {
+      margin-top: 3px; background: #7aa2f7; color: #1a1b26; border: none; border-radius: 3px;
+      padding: 2px 8px; cursor: pointer; font-family: inherit; font-size: 11px;
+    }
+    #inventory button:disabled { opacity: 0.4; cursor: not-allowed; }
+
     #login-overlay {
       position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center;
       background: radial-gradient(circle at 50% 35%, #1d2440, #0b1026 70%);
@@ -126,6 +140,9 @@
     <div id="hud">
       <div id="hud-top-left">
         <div class="panel" id="clock">Hari 1 · Pagi</div>
+        <div class="panel">Koin: <span id="hud-coins">0</span></div>
+        <div class="panel" id="hud-quest">Quest · -</div>
+        <div class="panel">Kedalaman: <span id="hud-depth">Root Hollow</span></div>
         <div class="panel">
           <div class="hp-row">
             <span>NYAWA</span>
@@ -149,6 +166,10 @@
       <div id="prompt"></div>
       <div id="toast"></div>
       <div id="codex" class="panel" hidden><pre id="codex-text"></pre></div>
+      <div id="inventory" class="panel" hidden>
+        <pre id="inventory-text"></pre>
+        <div id="recipe-list"></div>
+      </div>
       <div id="controls">
         <kbd>WASD</kbd> gerak &nbsp; <kbd>Spasi</kbd> serang &nbsp; <kbd>E</kbd> tanam/panen/portal/jembatan &nbsp; <kbd>Q</kbd> ramuan<br />
         <kbd>F</kbd> gema &nbsp; <kbd>T</kbd> tuning &nbsp; <kbd>C</kbd> codex &nbsp; <kbd>Drag</kbd> putar kamera &nbsp; <kbd>Scroll</kbd> zoom
@@ -202,6 +223,12 @@
       crystal: document.getElementById('inv-crystal'),
       potion: document.getElementById('inv-potion'),
       seeds: document.getElementById('inv-seeds'),
+      coins: document.getElementById('hud-coins'),
+      quest: document.getElementById('hud-quest'),
+      depth: document.getElementById('hud-depth'),
+      inventory: document.getElementById('inventory'),
+      inventoryText: document.getElementById('inventory-text'),
+      recipeList: document.getElementById('recipe-list'),
       prompt: document.getElementById('prompt'),
       toast: document.getElementById('toast'),
       saveBtn: document.getElementById('btn-save'),
@@ -247,15 +274,17 @@
       if (event.code === 'Space' || event.code === 'KeyJ') {
         event.preventDefault();
         engine.attack();
+        beep(300, 0.05);
       }
       if (event.code === 'KeyE') {
         if (engine.near_bridge() && !engine.bridge_open()) openBridgeDialog();
-        else engine.interact();
+        else { engine.interact(); beep(520, 0.06, 'triangle'); }
       }
-      if (event.code === 'KeyQ') engine.use_potion();
-      if (event.code === 'KeyF') engine.explore();
-      if (event.code === 'KeyT') engine.tune();
-      if (event.code === 'KeyC') toggleCodex();
+      if (event.code === 'KeyQ') { engine.use_potion(); beep(760, 0.1, 'sine'); }
+      if (event.code === 'KeyF') { engine.explore(); beep(620, 0.08, 'triangle'); }
+      if (event.code === 'KeyT') { engine.tune(); beep(440, 0.08); }
+      if (event.code === 'KeyC') { toggleCodex(); beep(500, 0.05); }
+      if (event.code === 'KeyI') { toggleInventory(); beep(540, 0.05); }
     });
     addEventListener('keyup', (event) => {
       if (keys[event.code]) mask &= ~keys[event.code];
@@ -297,6 +326,9 @@
       ui.crystal.textContent = engine.get_crystal();
       ui.potion.textContent = engine.get_potion();
       ui.seeds.textContent = engine.get_seeds();
+      ui.coins.textContent = engine.get_coins();
+      ui.quest.textContent = `Quest · ${engine.get_quest_summary()}`;
+      ui.depth.textContent = engine.get_depth_name();
 
       const prompt = engine.get_prompt();
       ui.prompt.style.display = prompt ? 'block' : 'none';
@@ -350,6 +382,76 @@
       if (!ui.codex.hidden) {
         ui.codexText.textContent = formatCodex(engine.codex_json());
       }
+    }
+
+    // SFX prosedural kecil (WebAudio) - tanpa aset suara eksternal.
+    let audioCtx = null;
+    function beep(freq, dur = 0.08, type = 'square', gain = 0.03) {
+      try {
+        audioCtx ??= new AudioContext();
+        const osc = audioCtx.createOscillator();
+        const vol = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.value = freq;
+        vol.gain.value = gain;
+        osc.connect(vol).connect(audioCtx.destination);
+        osc.start();
+        vol.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + dur);
+        osc.stop(audioCtx.currentTime + dur);
+      } catch {
+        // Audio tidak tersedia - abaikan.
+      }
+    }
+
+    // Panel inventori + daftar resep crafting.
+    function renderInventory() {
+      const inv = JSON.parse(engine.get_inventory_json());
+      const equip = JSON.parse(engine.get_equipment_json());
+      const lines = ['INVENTORI'];
+      if (!inv.slots.length) {
+        lines.push('(kosong)');
+      }
+      for (const slot of inv.slots) {
+        lines.push(`${slot.id} x${slot.count}`);
+      }
+      lines.push('', 'EQUIPMENT');
+      lines.push(`Senjata : ${equip.weapon ?? '-'}`);
+      lines.push(`Armor   : ${equip.armor ?? '-'}`);
+      lines.push(`Aksesori: ${equip.accessory ?? '-'}`);
+      ui.inventoryText.textContent = lines.join('\n');
+
+      const recipes = JSON.parse(engine.get_recipes_json());
+      ui.recipeList.innerHTML = '';
+      for (const recipe of recipes) {
+        const box = document.createElement('div');
+        box.className = 'recipe';
+        const head = document.createElement('div');
+        head.className = 'row';
+        head.innerHTML = `<b>${recipe.output_name} ×${recipe.output_count}</b><span>${recipe.station}</span>`;
+        box.appendChild(head);
+        const cost = document.createElement('div');
+        cost.textContent = recipe.cost.map((c) => `${c.id} ${c.have}/${c.amount}`).join(' · ');
+        box.appendChild(cost);
+        const button = document.createElement('button');
+        button.textContent = 'Craft';
+        button.disabled = !recipe.affordable;
+        button.addEventListener('click', () => {
+          if (engine.craft_recipe(recipe.id)) {
+            beep(660, 0.08);
+            renderInventory();
+          } else {
+            beep(180, 0.12);
+          }
+        });
+        box.appendChild(button);
+        ui.recipeList.appendChild(box);
+      }
+    }
+
+    function toggleInventory() {
+      if (!engine) return;
+      ui.inventory.hidden = !ui.inventory.hidden;
+      if (!ui.inventory.hidden) renderInventory();
     }
 
     // Dialog Jembatan Resonansi: pilih dua papan sebagai basis, isi koordinat target.
