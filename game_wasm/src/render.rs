@@ -239,9 +239,16 @@ impl Canvas {
         color: Rgba,
         light: f32,
     ) {
-        let (min_x, max_x, min_y, max_y) =
-            cam.screen_bounds(center, Vec2::new(half.x, half.y).norm());
         let projection = cam.projection();
+        let (cx, cy) = cam.project(center.x, center.y);
+        let horizontal = projection.apply(Vec2::new(half.x, 0.));
+        let vertical = projection.apply(Vec2::new(0., half.y));
+        let rx = horizontal.x.abs() + vertical.x.abs() + 1.;
+        let ry = horizontal.y.abs() + vertical.y.abs() + 1.;
+        let min_x = (cx - rx).floor().max(0.) as i32;
+        let max_x = (cx + rx).ceil().min(self.w as f32) as i32;
+        let min_y = (cy - ry).floor().max(0.) as i32;
+        let max_y = (cy + ry).ceil().min(self.h as f32) as i32;
         let color = lit_color(color, 1.0, light);
         for y in min_y..max_y {
             for x in min_x..max_x {

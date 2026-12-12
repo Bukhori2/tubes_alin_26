@@ -1,0 +1,12 @@
+config_version=5
+[application]
+config/name="V-Resonance Web"
+run/main_scene="res://display.tscn"
+[display]
+window/size/viewport_width=320
+window/size/viewport_height=180
+window/stretch/mode="viewport"
+[rendering]
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/default_filters/use_nearest_mipmap_filter=false

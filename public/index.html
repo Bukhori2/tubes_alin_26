@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="/assets/sprites/crystal.png">
   <title>V-Resonance · Lembah</title>
   <style>
     * { box-sizing: border-box; user-select: none; }
@@ -10,7 +11,7 @@
     html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1026; }
     body { font-family: 'Courier New', monospace; color: #f4ead2; }
     #app { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
-    #game {
+    #game, #godot-screen {
       width: min(96vw, calc(96vh * 16 / 9));
       aspect-ratio: 16 / 9;
       image-rendering: pixelated;
@@ -132,13 +133,18 @@
     }
     .bridge-actions button.cancel { background: #414868; color: #f4ead2; }
     #bridge-error { min-height: 16px; margin: 10px 0 0; font-size: 12px; color: #e0556a; text-align: center; }
+    #godot-screen { position:absolute; pointer-events:none; opacity:0 }
+    #godot-screen.ready {opacity:1}
+    #renderer-link {color:#f6d699}
   </style>
+  <link rel="stylesheet" href="./field.css">
 </head>
 <body>
   <div id="app">
     <canvas id="game" width="320" height="180"></canvas>
     <div id="hud">
       <div id="hud-top-left">
+        <div class="panel" id="field-status">Stamina 100</div>
         <div class="panel" id="clock">Hari 1 · Pagi</div>
         <div class="panel">Koin: <span id="hud-coins">0</span></div>
         <div class="panel" id="hud-quest">Quest · -</div>
@@ -152,6 +158,8 @@
         </div>
       </div>
       <div id="hud-top-right">
+        <a id="renderer-link" class="panel" style="pointer-events:auto" href="?renderer=godot">Coba Godot Web</a>
+        <button id="book-open">Peta &amp; jurnal · M</button>
         <div class="save-row">
           <span id="save-msg"></span>
           <button id="btn-save" disabled>💾 Simpan ke SQLite</button>
@@ -170,12 +178,37 @@
         <pre id="inventory-text"></pre>
         <div id="recipe-list"></div>
       </div>
-      <div id="controls">
+      <div id="touch-pad" aria-label="Kontrol sentuh"></div>
+      <div id="controls"><kbd>Shift</kbd> dodge · <kbd>M</kbd> peta/jurnal · <kbd>I</kbd> inventori<br>
         <kbd>WASD</kbd> gerak &nbsp; <kbd>Spasi</kbd> serang &nbsp; <kbd>E</kbd> tanam/panen/portal/jembatan &nbsp; <kbd>Q</kbd> ramuan<br />
         <kbd>F</kbd> gema &nbsp; <kbd>T</kbd> tuning &nbsp; <kbd>C</kbd> codex &nbsp; <kbd>Drag</kbd> putar kamera &nbsp; <kbd>Scroll</kbd> zoom
       </div>
     </div>
   </div>
+
+<dialog id="field-book" aria-labelledby="book-title">
+  <header><h2 id="book-title">Jurnal perjalanan</h2><button id="book-close" type="button">Tutup</button></header>
+  <div class="book-grid"><section><h3 id="map-title">Peta desa</h3>
+    <canvas id="atlas" width="420" height="420" aria-label="Peta dunia, utara di atas. Klik untuk menandai."></canvas>
+    <p>▲ Pemain · ◇ Penanda · Utara di atas</p>
+    <label>Tandai lokasi <select id="landmark"></select></label>
+    <button id="set-marker">Tandai</button> <button id="clear-marker">Hapus</button>
+  </section><section><h3>Pesanan ekspedisi</h3><p id="contract"></p>
+    <h3 id="region-title">Permukiman</h3><div id="districts"></div>
+    <div id="farming"><h3>Benih berikutnya</h3>
+    <select id="crop" aria-label="Pilih tanaman"><option>Gandum · perdagangan</option><option>Herba · cepat, 1 ramuan</option><option>Umbi tempa · lambat, 2 kristal</option></select>
+    <p>Setiap petak memakai 1 benih. Hasil panen mengembalikan 1 benih.</p></div>
+    <section id="prism-panel" hidden><h3>Ruang prisma timur</h3><p id="prism-instruction"></p>
+    <canvas id="vectors" width="210" height="160" aria-label="Diagram vektor sasaran dan hasil transformasi"></canvas>
+    <div><label>Sumbu proyeksi <select id="axis"><option>X</option><option>Y</option></select></label>
+    <label>Rotasi <select id="turn"><option>0°</option><option>90°</option><option>180°</option><option>270°</option></select></label>
+    <label>Skala <select id="scale"><option>1</option><option>2</option></select></label>
+    <label><input type="checkbox" id="reflect"> Refleksi X → −X</label></div>
+    <p id="vector-result" aria-live="polite"></p>
+    <button id="prism-reset">Reset</button> <button id="align">Selaraskan</button></section>
+    <p id="book-feedback" role="status"></p>
+  </section></div>
+</dialog>
 
   <div id="login-overlay">
     <div id="login-box">
@@ -211,9 +244,31 @@
   </dialog>
 
   <script type="module">
+    import {setupJournal} from "./field.js";
     import init, { GameEngine } from './pkg/game_wasm.js';
 
     const canvas = document.getElementById('game');
+    let display = null;
+    let godotHost = null;
+    const rendererLink = document.getElementById('renderer-link');
+    async function selectRenderer(useGodot) {
+      if (useGodot && !godotHost) {
+        const {connectGodot} = await import('./godot-display.js');
+        godotHost ??= connectGodot(canvas);
+      }
+      display = useGodot ? godotHost : null;
+      if (godotHost) document.getElementById('godot-screen').hidden = !useGodot;
+      rendererLink.href = useGodot ? location.pathname : '?renderer=godot';
+      rendererLink.textContent = useGodot ? 'Tampilan standar' : 'Coba Godot Web';
+    }
+    rendererLink.addEventListener('click', async event => {
+      if(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      const next = !display;
+      await selectRenderer(next);
+      history.replaceState(null,'',next ? '?renderer=godot' : location.pathname);
+    });
+    if(new URLSearchParams(location.search).get('renderer') === 'godot') await selectRenderer(true);
     const ctx = canvas.getContext('2d');
     const ui = {
       clock: document.getElementById('clock'),
@@ -265,20 +320,34 @@
       ArrowRight: 8, KeyD: 8,
     };
 
+    const journal=setupJournal(()=>engine,()=>{mask=0;});
+    function interact(){
+      if(engine.near_bridge()&&!engine.bridge_open())openBridgeDialog();
+      else if(JSON.parse(engine.field_info()).nearPrism)journal.open();
+      else engine.interact();
+    }
+    for(const [label,action] of Object.entries({'↑':1,'↓':2,'←':4,'→':8,'Serang':()=>engine.attack(),'Elak':()=>engine.dodge(),'Aksi':interact,'Ramuan':()=>engine.use_potion(),'Tas':toggleInventory,'Gema':()=>engine.explore(),'Tuning':()=>engine.tune(),'Codex':toggleCodex,'Putar kiri':()=>engine.rotate_camera(-0.2),'Putar kanan':()=>engine.rotate_camera(0.2),'Zoom +':()=>engine.zoom_camera(0.1),'Zoom −':()=>engine.zoom_camera(-0.1)})){
+      const b=document.createElement('button');b.textContent=label;
+      b.onpointerdown=e=>{if(!engine)return;e.preventDefault();b.setPointerCapture(e.pointerId);if(typeof action==='number')mask|=action;else action();};
+      b.onlostpointercapture=()=>{if(typeof action==='number')mask &= ~action;};
+      document.getElementById('touch-pad').append(b);
+    }
     addEventListener('keydown', (event) => {
-      if (!engine) return;
+      if (!engine || bridgeDialog.open) return;
+      if(event.code==='KeyM' && !event.repeat){event.preventDefault();journal.open();return;}
+      if(journal.book.open)return;
+      if(event.code.startsWith('Shift') && !event.repeat){engine.set_input(mask);engine.dodge();return;}
       if (keys[event.code]) {
         event.preventDefault();
         mask |= keys[event.code];
       }
       if (event.code === 'Space' || event.code === 'KeyJ') {
         event.preventDefault();
-        engine.attack();
+        engine.set_input(mask);engine.attack();
         beep(300, 0.05);
       }
-      if (event.code === 'KeyE') {
-        if (engine.near_bridge() && !engine.bridge_open()) openBridgeDialog();
-        else { engine.interact(); beep(520, 0.06, 'triangle'); }
+      if (event.code === 'KeyE' && !event.repeat) {
+        interact(); beep(520,0.06,'triangle');
       }
       if (event.code === 'KeyQ') { engine.use_potion(); beep(760, 0.1, 'sine'); }
       if (event.code === 'KeyF') { engine.explore(); beep(620, 0.08, 'triangle'); }
@@ -317,6 +386,11 @@
     }
 
     function updateHud() {
+      const field=JSON.parse(engine.field_info());
+      const marker=field.marker;
+      let target=field.boss?' · Boss '+field.boss[0]+'/'+field.boss[1]+(field.boss[0]*2<=field.boss[1]?' · Fase II':' · Fase I'):'';
+      if(marker && marker[0]===field.abyss){const dx=marker[1]-field.x,dz=marker[2]-field.z;target+=' · ◇ '+Math.round(Math.hypot(dx,dz))+' u';}
+      document.getElementById('field-status').textContent='Stamina '+Math.floor(field.stamina)+' / 100'+target;
       ui.clock.textContent = engine.get_clock_label();
       const hp = Math.max(0, engine.get_hp());
       const maxHp = engine.get_max_hp();
@@ -422,6 +496,20 @@
 
       const recipes = JSON.parse(engine.get_recipes_json());
       ui.recipeList.innerHTML = '';
+      const catalog=JSON.parse(engine.get_catalog_json());
+      function effect(item){
+        if(!item)return '';
+        if(item.id==='potion')return 'Pulihkan nyawa dengan Q';
+        if(item.id==='farmer_ring')return 'Pemulihan stamina 26/detik · pertahanan +1';
+        return [item.attack?'Serangan +'+item.attack:'',item.defense?'Pertahanan +'+item.defense:''].filter(Boolean).join(' · ') || item.kind;
+      }
+      for(const slot of inv.slots){
+        const item=catalog.find(i=>i.id===slot.id);
+        if(!item||!['Weapon','Armor','Accessory'].includes(item.kind))continue;
+        const button=document.createElement('button');button.className='equip-item';
+        button.textContent='Pakai '+item.name+' · '+effect(item);
+        button.onclick=()=>{engine.equip_item(slot.id);renderInventory();};ui.recipeList.append(button);
+      }
       for (const recipe of recipes) {
         const box = document.createElement('div');
         box.className = 'recipe';
@@ -431,10 +519,11 @@
         box.appendChild(head);
         const cost = document.createElement('div');
         cost.textContent = recipe.cost.map((c) => `${c.id} ${c.have}/${c.amount}`).join(' · ');
+        cost.textContent+=" · "+effect(catalog.find(i=>i.id===recipe.output));
         box.appendChild(cost);
         const button = document.createElement('button');
-        button.textContent = 'Craft';
-        button.disabled = !recipe.affordable;
+        button.textContent = recipe.near?'Craft':'Dekati '+recipe.station;
+        button.disabled = !recipe.affordable || !recipe.near;
         button.addEventListener('click', () => {
           if (engine.craft_recipe(recipe.id)) {
             beep(660, 0.08);
@@ -503,13 +592,14 @@
       lastTime = now;
 
       engine.set_input(mask);
-      engine.update(dt);
+      if(!journal.book.open && !bridgeDialog.open)engine.update(dt);
 
       const width = engine.get_view_width();
       const height = engine.get_view_height();
       // Tampilan memori dibuat ulang tiap frame: memori WASM bisa bertumbuh.
       const pixels = new Uint8ClampedArray(wasm.memory.buffer, engine.get_buffer_ptr(), width * height * 4);
-      ctx.putImageData(new ImageData(pixels, width, height), 0, 0);
+      if(display){display.pixels=new Uint8Array(pixels.buffer,pixels.byteOffset,pixels.byteLength);display.frame++;}
+      if(!display || !document.getElementById('godot-screen').classList.contains('ready'))ctx.putImageData(new ImageData(pixels, width, height), 0, 0);
 
       hudTimer += dt;
       if (hudTimer > 0.1) {
@@ -525,6 +615,7 @@
       engine = null;
       mask = 0;
       if (bridgeDialog.open) bridgeDialog.close();
+      if(journal.book.open)journal.book.close();
       ui.saveBtn.disabled = true;
       ui.saveMsg.textContent = '';
       resetHud();
@@ -537,7 +628,7 @@
       if (!wasm) wasm = await init();
       engine = new GameEngine();
       if (session.state_json && session.state_json !== '{}') {
-        engine.load_json(session.state_json);
+        if(!engine.load_json(session.state_json))throw new Error('Simpanan tidak dapat dibaca.');
       }
       loginOverlay.style.display = 'none';
       loginError.textContent = '';
@@ -577,7 +668,13 @@
       }
     });
 
-    async function saveProgress(manual) {
+    let saveQueue=Promise.resolve();
+    function saveProgress(manual){
+      const owner=engine;
+      saveQueue=saveQueue.then(()=>owner && owner===engine ? writeProgress(manual):false);
+      return saveQueue;
+    }
+    async function writeProgress(manual) {
       if (!engine) return false;
       if (manual) {
         ui.saveBtn.disabled = true;

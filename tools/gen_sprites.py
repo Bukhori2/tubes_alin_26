@@ -126,39 +126,80 @@ def make_wheat() -> None:
         save(img, f"wheat_{stage}")
 
 
+def make_meadow() -> None:
+    import random
+    rng = random.Random(42)
+    img, d = new(96)
+    d.rectangle((0, 0, 95, 95), fill="#749763")
+    for _ in range(85):
+        x, y = rng.randrange(96), rng.randrange(96)
+        w, h = rng.randrange(4, 17), rng.randrange(2, 7)
+        # Wrap patches on both axes for a seamless ground texture.
+        for dx in (0, -96):
+            for dy in (0, -96):
+                d.ellipse((x+dx,y+dy,x+dx+w,y+dy+h), fill="#799b66")
+    for _ in range(100):
+        x, y = rng.randrange(1,93), rng.randrange(2,94)
+        d.line((x,y-1,x+1,y), fill="#65895e")
+        d.point((x+2,y-1), fill="#97ad75")
+    for x,y in [(18,24),(22,27),(16,29),(66,71),(70,73)]:
+        d.line((x,y,x,y+2), fill="#537e59")
+        d.line((x-1,y,x+1,y), fill="#e8cb93")
+        d.point((x,y-1), fill="#ffdfac")
+    save(img, "meadow")
+
+
 def make_tree() -> None:
     img, d = new(32)
-    rect(d, (14, 20, 18, 31), "trunk")
-    rect(d, (14, 20, 15, 31), "trunk_dark")
-    d.ellipse((6, 6, 26, 22), fill=PALETTE["leaf_dark"])
-    d.ellipse((8, 4, 24, 18), fill=PALETTE["leaf"])
-    d.ellipse((10, 6, 18, 13), fill="#6aa85a")
+    # Gnarled roots and overlapping leaf clusters lit from the upper left.
+    d.polygon([(13,18),(18,17),(18,26),(21,30),(16,29),(12,31),(13,26)], fill="#584446")
+    d.line([(14,26),(15,21),(10,17)], fill="#ae8056", width=2)
+    for x,y,r in [(10,18,7),(21,17,8),(17,11,9),(8,12,6),(12,8,6),(20,8,6)]:
+        d.ellipse((x-r,y-r,x+r,y+r),fill="#294e4d")
+        d.ellipse((x-r,y-r,x+r-1,y+r-3),fill="#40765b")
+        d.ellipse((x-r+1,y-r,x+2,y+1),fill="#639257")
+    for x,y in [(6,10),(10,5),(14,4),(17,12),(22,6),(7,17),(23,16)]:
+        d.line((x,y,x+2,y-1), fill="#a3b975")
     save(img, "tree")
 
 
 def make_house() -> None:
     img, d = new(32)
-    rect(d, (6, 14, 25, 30), "wall")
-    rect(d, (6, 14, 25, 15), "wood")
-    # atap
-    d.polygon([(3, 14), (16, 4), (29, 14)], fill=PALETTE["roof"])
-    d.polygon([(3, 14), (16, 4), (16, 14)], fill=PALETTE["roof_dark"])
-    # pintu dan jendela
-    rect(d, (13, 21, 18, 30), "wood")
-    rect(d, (8, 18, 11, 21), "accent")
-    rect(d, (20, 18, 23, 21), "accent")
+    d.rectangle((5,14,27,30),fill="#624d4d")
+    d.rectangle((7,15,25,28),fill="#e6c995")
+    d.rectangle((22,3,25,11),fill="#9a7366")
+    d.rectangle((21,2,26,4),fill="#655662")
+    d.polygon([(1,15),(14,3),(18,3),(30,15),(30,17),(1,17)],fill="#623e48")
+    d.polygon([(3,14),(15,4),(18,4),(28,14)],fill="#bd6651")
+    for y in [8,11,14]:
+        span=y-5
+        d.line((16-span,y,17+span,y),fill="#944a47")
+        for x in range(17-span,17+span,4):
+            d.point((x,y-1),fill="#ec9c72")
+    for x in (7,21):
+        d.rectangle((x,19,x+4,24),fill="#765450")
+        d.rectangle((x+1,20,x+3,22),fill="#ffd889")
+        d.point((x+1,20),fill="#fff1bb")
+        d.line((x-1,25,x+5,25),fill="#92735c")
+    d.rectangle((13,19,18,29),fill="#79564d")
+    d.line((14,20,14,28),fill="#ac785d")
+    d.point((17,24),fill="#ffda85")
+    d.rectangle((12,30,19,31),fill="#aaa196")
     save(img, "house")
 
 
 def make_portal() -> None:
     img, d = new(32)
-    rect(d, (4, 12, 8, 30), "stone")
-    rect(d, (24, 12, 28, 30), "stone")
-    d.arc((4, 6, 28, 26), start=180, end=360, fill=PALETTE["stone"], width=4)
-    d.ellipse((9, 10, 23, 28), fill=PALETTE["portal"])
-    d.ellipse((12, 13, 20, 25), fill=PALETTE["portal_light"])
-    for y in range(14, 25, 3):
-        d.line((13, y, 19, y - 2), fill=PALETTE["portal"])
+    arch=[(4,30),(4,14),(9,6),(15,3),(22,5),(28,13),(28,30)]
+    d.line(arch,fill="#443e5a",width=5)
+    d.line(arch,fill="#83829a",width=3)
+    d.polygon([(7,29),(7,14),(12,8),(17,6),(22,9),(25,15),(25,29)],fill="#493966")
+    d.ellipse((9,10,23,29),fill="#86599c")
+    d.arc((10,12,23,26),45,270,fill="#c58bbb",width=2)
+    d.arc((13,15,21,24),225,460,fill="#efd0cf")
+    for x,y in [(4,16),(4,24),(10,7),(22,7),(28,16),(28,24)]:
+        d.line((x,y,x,y+2),fill="#8eeee3")
+    d.polygon([(15,2),(18,5),(15,8),(13,5)],fill="#c9fff2")
     save(img, "portal")
 
 
@@ -182,6 +223,7 @@ def main() -> None:
     make_player()
     make_slime()
     make_wheat()
+    make_meadow()
     make_tree()
     make_house()
     make_portal()

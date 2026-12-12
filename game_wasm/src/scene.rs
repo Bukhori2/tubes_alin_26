@@ -10,13 +10,11 @@ use crate::render::{lit_color, Camera, Canvas, Rgba, SpriteStack, Style, VIEW_H,
 use crate::river::BRIDGE_Z;
 use crate::world::{World, HOUSE_X, HOUSE_Z, PORTAL_X, PORTAL_Z, TREE_SPOTS};
 
-const GRASS: Rgba = [90, 143, 74, 255];
-const GRASS_ALT: Rgba = [82, 132, 67, 255];
 const PATH: Rgba = [138, 106, 72, 255];
 const DUNGEON: Rgba = [58, 50, 72, 255];
 const SOIL: Rgba = [107, 74, 47, 255];
-const WATER: Rgba = [64, 120, 190, 255];
-const WATER_LIGHT: Rgba = [116, 176, 224, 255];
+const WATER: Rgba = [57, 130, 160, 255];
+const WATER_LIGHT: Rgba = [136, 201, 202, 255];
 const WOOD: Rgba = [150, 104, 60, 255];
 const WOOD_DARK: Rgba = [110, 74, 42, 255];
 const STONE: Rgba = [140, 143, 152, 255];
@@ -38,76 +36,182 @@ pub fn render(world: &World, assets: &Assets, canvas: &mut Canvas) {
     };
     let light = world.light();
 
-    // Permukaan tanah.
-    draw_grass(canvas, &cam, light);
-    canvas.draw_world_rect(&cam, Vec2::new(3.0, 0.0), Vec2::new(1.8, 13.0), PATH, light);
-    canvas.draw_world_ellipse(
-        &cam,
-        Vec2::new(PORTAL_X, PORTAL_Z),
-        Vec2::new(11.0, 11.0),
-        DUNGEON,
-        light,
-    );
-    for plot in &world.plots {
-        canvas.draw_world_rect(
-            &cam,
-            Vec2::new(plot.x, plot.z),
-            Vec2::new(1.1, 1.1),
-            SOIL,
-            light,
-        );
-    }
-
-    // Sungai di atas permukaan tanah: pita air + garis arus bergerak.
-    let river = &world.river;
-    canvas.draw_world_rect(
-        &cam,
-        Vec2::new(river.center_x, 0.0),
-        Vec2::new(river.half_width, 45.0),
-        WATER,
-        light,
-    );
-    for i in 0..6 {
-        let z = (i as f32 * 9.0 + world.elapsed * river.flow_speed * 2.0).rem_euclid(54.0) - 27.0;
-        canvas.draw_world_rect(
-            &cam,
-            Vec2::new(river.center_x, z),
-            Vec2::new(river.half_width * 0.4, 0.8),
-            WATER_LIGHT,
-            light,
-        );
-    }
-
-    // Jembatan: papan kayu bila terbuka, tiang batu bila belum.
-    if world.bridge.open {
-        canvas.draw_world_rect(
-            &cam,
-            Vec2::new(river.center_x, BRIDGE_Z),
-            Vec2::new(river.half_width + 0.6, 1.2),
-            WOOD,
-            light,
-        );
-        for offset in [-1.0f32, 1.0] {
-            canvas.draw_world_rect(
-                &cam,
-                Vec2::new(river.center_x, BRIDGE_Z + offset),
-                Vec2::new(river.half_width + 0.6, 0.15),
-                WOOD_DARK,
-                light,
-            );
-        }
+    if world.in_abyss {
+        draw_abyss(canvas, &cam, &assets.abyss_floor[world.depth]);
     } else {
-        for side in [-1.0f32, 1.0] {
+        // Permukaan tanah.
+        draw_grass(canvas, &cam, &assets.meadow, light);
+        // Main roads meet at the bridge. The farm spur ends before the plots.
+        for &(x, z, half_x, half_z) in VILLAGE_ROADS {
             canvas.draw_world_rect(
                 &cam,
-                Vec2::new(river.center_x + side * (river.half_width + 0.4), BRIDGE_Z),
-                Vec2::new(0.4, 1.2),
-                STONE,
+                Vec2::new(x, z),
+                Vec2::new(half_x, half_z),
+                PATH,
                 light,
             );
         }
+        // Pasangan batu pipih memandu pemain sepanjang jalan desa.
+        for step in -30..=30 {
+            let stagger = if step % 2 == 0 { -0.32 } else { 0.38 };
+            let z = step as f32 * 1.65;
+            canvas.draw_world_ellipse(
+                &cam,
+                Vec2::new(12.0 + stagger, z),
+                Vec2::new(0.58, 0.31),
+                [169, 141, 100, 255],
+                light,
+            );
+            canvas.draw_world_ellipse(
+                &cam,
+                Vec2::new(11.85 + stagger, z - 0.08),
+                Vec2::new(0.29, 0.09),
+                [191, 161, 117, 255],
+                light,
+            );
+        }
+        canvas.draw_world_ellipse(
+            &cam,
+            Vec2::new(PORTAL_X, PORTAL_Z),
+            Vec2::new(6.5, 5.0),
+            DUNGEON,
+            light,
+        );
+        for plot in &world.plots {
+            canvas.draw_world_rect(
+                &cam,
+                Vec2::new(plot.x, plot.z),
+                Vec2::new(1.1, 1.1),
+                SOIL,
+                light,
+            );
+            for ridge in [-0.67, 0.0, 0.67] {
+                canvas.draw_world_rect(
+                    &cam,
+                    Vec2::new(plot.x + ridge, plot.z),
+                    Vec2::new(0.08, 0.87),
+                    [134, 92, 61, 255],
+                    light,
+                );
+            }
+        }
+
+        // Sungai di atas permukaan tanah: pita air + garis arus bergerak.
+        let river = &world.river;
+        canvas.draw_world_rect(
+            &cam,
+            Vec2::new(river.center_x, 0.0),
+            Vec2::new(river.half_width, crate::world::WORLD_LIMIT + 8.0),
+            WATER,
+            light,
+        );
+        for side in [-1.0, 1.0] {
+            canvas.draw_world_rect(
+                &cam,
+                Vec2::new(river.center_x + side * (river.half_width - 0.22), 0.0),
+                Vec2::new(0.22, crate::world::WORLD_LIMIT + 8.0),
+                [96, 166, 170, 255],
+                light,
+            );
+        }
+        for i in 0..240 {
+            let z =
+                (i as f32 * 2.7 + world.elapsed * river.flow_speed * 2.0).rem_euclid(648.0) - 324.0;
+            canvas.draw_world_rect(
+                &cam,
+                Vec2::new(
+                    river.center_x + (((i * 7) % 11) as f32 / 6.0 - 0.8) * river.half_width,
+                    z,
+                ),
+                Vec2::new(river.half_width * 0.16, 0.09),
+                WATER_LIGHT,
+                light,
+            );
+        }
+
+        // Jembatan: papan kayu bila terbuka, tiang batu bila belum.
+        if world.bridge.open {
+            canvas.draw_world_rect(
+                &cam,
+                Vec2::new(river.center_x, BRIDGE_Z),
+                Vec2::new(river.half_width + 0.6, 1.2),
+                WOOD,
+                light,
+            );
+            for offset in [-1.0f32, 1.0] {
+                canvas.draw_world_rect(
+                    &cam,
+                    Vec2::new(river.center_x, BRIDGE_Z + offset),
+                    Vec2::new(river.half_width + 0.6, 0.15),
+                    WOOD_DARK,
+                    light,
+                );
+            }
+        } else {
+            for side in [-1.0f32, 1.0] {
+                canvas.draw_world_rect(
+                    &cam,
+                    Vec2::new(river.center_x + side * (river.half_width + 0.4), BRIDGE_Z),
+                    Vec2::new(0.4, 1.2),
+                    STONE,
+                    light,
+                );
+            }
+        }
     }
 
+    if world.in_abyss {
+        use crate::combat::{Kind, Phase};
+        for enemy in &world.enemies {
+            let pos = Vec2::new(enemy.x, enemy.z);
+            if enemy.tactics.phase == Phase::Aim {
+                let count = if enemy.tactics.kind == Kind::Shooter {
+                    13
+                } else {
+                    6
+                };
+                for i in 1..=count {
+                    canvas.draw_world_ellipse(
+                        &cam,
+                        pos.add(enemy.tactics.aim.scale(i as f32 * 0.72)),
+                        Vec2::new(0.16, 0.16),
+                        [255, 205, 108, 255],
+                        1.,
+                    );
+                }
+            }
+            if enemy.tactics.kind == Kind::Guard && enemy.tactics.phase != Phase::Recover {
+                canvas.draw_world_ring(&cam, pos, 1.3, 1.5, [184, 218, 242, 255], 1.);
+            }
+            if enemy.boss && enemy.hp <= crate::depth::layer(world.depth).boss_hp / 2 {
+                canvas.draw_world_ring(&cam, pos, 2.1, 2.25, [254, 165, 103, 255], 1.);
+            }
+        }
+        for bolt in &world.bolts {
+            canvas.draw_world_ellipse(
+                &cam,
+                bolt.pos,
+                Vec2::new(0.38, 0.38),
+                [255, 206, 123, 255],
+                1.,
+            );
+        }
+    }
+    // Ground contact is tied to world positions, including airborne enemies.
+    for pos in
+        std::iter::once(world.player.pos).chain(world.enemies.iter().map(|e| Vec2::new(e.x, e.z)))
+    {
+        let (cx, cy) = cam.project(pos.x, pos.y);
+        let rx = 6.0 * cam.zoom;
+        let ry = 2.3 * cam.zoom;
+        for y in -ry.ceil() as i32..=ry.ceil() as i32 {
+            for x in -rx.ceil() as i32..=rx.ceil() as i32 {
+                if (x as f32 / rx).powi(2) + (y as f32 / ry).powi(2) <= 1. {
+                    canvas.blend(cx as i32 + x, cy as i32 + y, [23, 25, 38, 95]);
+                }
+            }
+        }
+    }
     // Efek serangan di permukaan tanah.
     if world.attack_flash > 0.0 {
         let alpha = (world.attack_flash * 0.6 * 255.0) as u8;
@@ -124,93 +228,182 @@ pub fn render(world: &World, assets: &Assets, canvas: &mut Canvas) {
     // Objek bertumpuk (sprite stacking).
     let mut stacks: Vec<StackDraw> = Vec::with_capacity(48);
 
-    for &(x, z) in TREE_SPOTS.iter() {
-        push(
-            &mut stacks,
-            &cam,
-            Vec2::new(x, z),
-            SpriteStack {
-                sprite: &assets.tree,
-                layers: 10,
-                spacing: 2.0,
-                scale: 2.2,
-                base_shade: 0.45,
-            },
-            0.0,
-            0.0,
-            0.0,
-        );
-    }
-
-    push(
-        &mut stacks,
-        &cam,
-        Vec2::new(HOUSE_X, HOUSE_Z),
-        SpriteStack {
-            sprite: &assets.house,
-            layers: 10,
-            spacing: 2.2,
-            scale: 2.4,
-            base_shade: 0.5,
-        },
-        0.0,
-        0.0,
-        0.0,
-    );
-
-    let portal_pulse = 1.0 + (world.elapsed * 2.0).sin() * 0.04;
-    push(
-        &mut stacks,
-        &cam,
-        Vec2::new(PORTAL_X, PORTAL_Z),
-        SpriteStack {
-            sprite: &assets.portal,
-            layers: 8,
-            spacing: 1.8,
-            scale: 1.9 * portal_pulse,
-            base_shade: 0.55,
-        },
-        0.0,
-        0.0,
-        0.0,
-    );
-
-    for plot in &world.plots {
-        if !plot.planted {
-            continue;
+    draw_frontier(&mut stacks, &cam, assets, world);
+    if world.in_abyss {
+        use crate::world::{ABYSS_ALTAR_Z, ABYSS_EXIT_Z};
+        let life = &assets.depth_life[world.depth];
+        let landmarks = [
+            (
+                -6.,
+                ABYSS_EXIT_Z - 2.4,
+                life.frame(world.elapsed * 4.),
+                1.25,
+            ),
+            (
+                7.5,
+                ABYSS_ALTAR_Z - 3.2,
+                life.frame(world.elapsed * 4. + 1.),
+                1.25,
+            ),
+            (
+                crate::expedition::PRISM.x - 5.,
+                crate::expedition::PRISM.y - 2.5,
+                life.frame(world.elapsed * 4. + 2.),
+                1.1,
+            ),
+            (0.0, ABYSS_EXIT_Z, &assets.portal, 1.1),
+            (0.0, ABYSS_ALTAR_Z, &assets.crystal, 1.6),
+            (
+                crate::expedition::ARCH.x,
+                crate::expedition::ARCH.y,
+                if world.journal.prism[world.depth] {
+                    &assets.portal
+                } else {
+                    &assets.crystal
+                },
+                1.2,
+            ),
+            (
+                crate::expedition::PRISM.x,
+                crate::expedition::PRISM.y,
+                &assets.crystal,
+                2.2,
+            ),
+            (-40.0, 20.0, &assets.abyss_relic[world.depth], 1.0),
+            (-30.4, -14.8, &assets.abyss_relic[world.depth], 0.75),
+            (21.2, -42.0, &assets.abyss_relic[world.depth], 0.95),
+            (-22.8, 44.0, &assets.abyss_relic[world.depth], 0.85),
+            (46.4, 30.4, &assets.abyss_relic[world.depth], 1.15),
+            (44.0, -40.0, &assets.abyss_relic[world.depth], 1.1),
+            (-48.0, -44.0, &assets.abyss_relic[world.depth], 1.0),
+        ];
+        for (x, z, sprite, scale) in landmarks {
+            push(
+                &mut stacks,
+                &cam,
+                Vec2::new(x, z),
+                SpriteStack {
+                    sprite,
+                    layers: 3,
+                    spacing: 0.6,
+                    scale,
+                    base_shade: 0.7,
+                },
+                0.0,
+                0.0,
+                0.0,
+            );
         }
-        let stage = plot.stage.min(3) as usize;
-        // Tanaman miring mengikuti angin (offset kecil di ruang dunia).
-        let sway = Vec2::new(
-            world.wind.direction.0[0] as f32,
-            world.wind.direction.0[1] as f32,
-        )
-        .scale(world.wind.strength as f32 * 0.18);
+    } else {
+        draw_settlements(&mut stacks, &cam, assets, world);
+        for &(x, z) in TREE_SPOTS.iter() {
+            push(
+                &mut stacks,
+                &cam,
+                Vec2::new(x, z),
+                SpriteStack {
+                    sprite: &assets.tree,
+                    layers: 10,
+                    spacing: 0.55,
+                    scale: 2.2,
+                    base_shade: 0.45,
+                },
+                0.0,
+                0.0,
+                0.0,
+            );
+        }
+
         push(
             &mut stacks,
             &cam,
-            Vec2::new(plot.x + sway.x, plot.z + sway.y),
+            Vec2::new(HOUSE_X, HOUSE_Z),
             SpriteStack {
-                sprite: &assets.wheat[stage],
-                layers: 3,
-                spacing: 1.0,
-                scale: 1.2,
-                base_shade: 0.7,
+                sprite: &assets.house,
+                layers: 10,
+                spacing: 0.45,
+                scale: 2.4,
+                base_shade: 0.5,
             },
             0.0,
             0.0,
             0.0,
         );
-    }
 
+        let portal_pulse = 1.0 + (world.elapsed * 2.0).sin() * 0.04;
+        push(
+            &mut stacks,
+            &cam,
+            Vec2::new(PORTAL_X, PORTAL_Z),
+            SpriteStack {
+                sprite: &assets.portal,
+                layers: 8,
+                spacing: 0.65,
+                scale: 1.9 * portal_pulse,
+                base_shade: 0.55,
+            },
+            0.0,
+            0.0,
+            0.0,
+        );
+
+        for (index, plot) in world.plots.iter().enumerate() {
+            if !plot.planted {
+                continue;
+            }
+            let stage = plot.stage.min(3) as usize;
+            // Tanaman miring mengikuti angin (offset kecil di ruang dunia).
+            let sway = Vec2::new(
+                world.wind.direction.0[0] as f32,
+                world.wind.direction.0[1] as f32,
+            )
+            .scale(world.wind.strength as f32 * 0.18);
+            push(
+                &mut stacks,
+                &cam,
+                Vec2::new(plot.x + sway.x, plot.z + sway.y),
+                SpriteStack {
+                    sprite: match world.journal.planted[index] {
+                        1 => &assets.herb[stage],
+                        2 => &assets.tuber[stage],
+                        _ => &assets.wheat[stage],
+                    },
+                    layers: 3,
+                    spacing: 1.0,
+                    scale: 1.2,
+                    base_shade: 0.7,
+                },
+                0.0,
+                0.0,
+                0.0,
+            );
+        }
+    }
     let hopping = (world.elapsed * 6.0).sin() > 0.0;
     for enemy in &world.enemies {
-        let sprite = if hopping {
+        let sprite = if world.in_abyss || enemy.boss {
+            let role = if enemy.boss {
+                3
+            } else {
+                match enemy.tactics.kind {
+                    crate::combat::Kind::Charger => 0,
+                    crate::combat::Kind::Shooter => 1,
+                    crate::combat::Kind::Guard => 2,
+                }
+            };
+            assets.monsters[world.depth][role].frame(world.elapsed * 4.0)
+        } else if hopping {
             &assets.slime_hop
         } else {
             &assets.slime_idle
         };
-        let (layers, scale) = if enemy.boss { (9, 2.6) } else { (5, 1.4) };
+        let (layers, scale) = if enemy.boss {
+            (3, 1.4)
+        } else if world.in_abyss {
+            (2, 1.1)
+        } else {
+            (3, 1.4)
+        };
         push(
             &mut stacks,
             &cam,
@@ -224,7 +417,11 @@ pub fn render(world: &World, assets: &Assets, canvas: &mut Canvas) {
             },
             0.0,
             (enemy.hit_flash / 0.15).clamp(0.0, 1.0),
-            0.0,
+            if world.in_abyss && enemy.tactics.kind == crate::combat::Kind::Shooter {
+                (world.elapsed * 4.0 + enemy.x).sin() * 1.5 + 2.
+            } else {
+                0.
+            },
         );
     }
 
@@ -248,7 +445,7 @@ pub fn render(world: &World, assets: &Assets, canvas: &mut Canvas) {
     }
 
     // Gerbang Eigen: kristal besar berdenyut; menyala penuh saat terbuka.
-    {
+    if !world.in_abyss {
         let pulse = ((world.elapsed * 2.0).sin() * 1.0 + 1.0) * 0.5;
         let gate_pos = Vec2::new(crate::world::GATE_POS.0, crate::world::GATE_POS.1);
         push(
@@ -284,7 +481,7 @@ pub fn render(world: &World, assets: &Assets, canvas: &mut Canvas) {
         SpriteStack {
             sprite: player_sprite,
             layers: 6,
-            spacing: 1.4,
+            spacing: 0.5,
             scale: 1.5,
             base_shade: 0.6,
         },
@@ -309,8 +506,313 @@ pub fn render(world: &World, assets: &Assets, canvas: &mut Canvas) {
         );
     }
 
+    // Silhouettes identify combat roles even when colors are hard to distinguish.
+    if world.in_abyss {
+        use crate::combat::{Kind, Phase};
+        for enemy in &world.enemies {
+            let glyph: &[&str] = if enemy.tactics.phase == Phase::Recover {
+                &["...", "...", "###"]
+            } else {
+                match enemy.tactics.kind {
+                    Kind::Charger => &[".#.", "###", ".#.", ".#."],
+                    Kind::Shooter => &[".#.", "#.#", ".#."],
+                    Kind::Guard => &["###", "#.#", "###", ".#."],
+                }
+            };
+            let (x, y) = cam.project(enemy.x, enemy.z);
+            let height = if enemy.boss { 52. } else { 26. };
+            for (j, row) in glyph.iter().enumerate() {
+                for (i, c) in row.bytes().enumerate() {
+                    if c == b'#' {
+                        canvas.set(
+                            x as i32 + i as i32 - 1,
+                            (y - height * cam.zoom) as i32 + j as i32,
+                            [255, 236, 185, 255],
+                        );
+                    }
+                }
+            }
+        }
+    }
     // Partikel angin digambar paling atas.
-    draw_wind(canvas, world, &cam, light);
+    if !world.in_abyss {
+        draw_wind(canvas, world, &cam, light);
+    }
+}
+
+// Roads and district centers are expressed in the same world space as the river.
+pub(crate) const VILLAGE_ROADS: &[(f32, f32, f32, f32)] = &[
+    (0.0, -8.0, 256.0, 4.8),
+    (12.0, 0.0, 5.0, 248.0),
+    (-196.0, 0.0, 4.8, 236.0),
+    (124.0, -164.0, 108.0, 4.0),
+    (128.0, 176.0, 112.0, 4.0),
+    (-136.0, -148.0, 56.0, 4.0),
+    (-164.0, 168.0, 32.0, 4.0),
+    (23.2, 40.0, 11.2, 3.2),
+    (-96.0, 4.0, 3.2, 8.0),
+    (224.0, 8.0, 4.0, 164.0),
+    (36.0, -20.0, 3.2, 8.0),
+];
+
+// Each settlement is built around a pedestrian square.
+
+fn draw_settlements<'a>(
+    stacks: &mut Vec<StackDraw<'a>>,
+    cam: &Camera,
+    assets: &'a Assets,
+    world: &World,
+) {
+    let time = world.elapsed;
+    let mut place = |x: f32, z: f32, sprite: &'a crate::render::Sprite, scale: f32| {
+        push(
+            stacks,
+            cam,
+            Vec2::new(x, z),
+            SpriteStack {
+                sprite,
+                layers: 2,
+                spacing: 0.5,
+                scale,
+                base_shade: 0.74,
+            },
+            0.,
+            0.,
+            0.,
+        );
+    };
+    // The arrival meadow, working farm and workshop have their own silhouettes.
+    place(-6., 2.8, assets.windmill.frame(time * 4.), 1.6);
+    place(
+        -2.4 + 0.8 * (time * 0.4).sin(),
+        3.5,
+        assets.hen.frame(time * 3.),
+        0.85,
+    );
+    place(
+        world.plots[0].x - 4.,
+        world.plots[0].z - 3.,
+        assets.windmill.frame(time * 4.),
+        1.65,
+    );
+    place(HOUSE_X + 6., HOUSE_Z, assets.forge.frame(time * 5.), 1.15);
+    let bank_cell = (cam.focus.y / 7.).floor() as i32;
+    for k in bank_cell - 6..=bank_cell + 6 {
+        let z = k as f32 * 7.;
+        if z.abs() > crate::world::WORLD_LIMIT - 2. || (z - BRIDGE_Z).abs() < 5. {
+            continue;
+        }
+        let side = if k % 2 == 0 { 1. } else { -1. };
+        place(
+            world.river.center_x + side * (world.river.half_width + 0.5),
+            z,
+            assets
+                .river_reeds
+                .frame(time * 2. + (k % 4).unsigned_abs() as f32),
+            1.,
+        );
+    }
+    for (index, &(_, _, x, z)) in crate::expedition::SITES.iter().enumerate() {
+        let signature = match index {
+            1 => &assets.forge,
+            2 => &assets.windmill,
+            _ => &assets.produce_cart,
+        };
+        place(
+            x + 7.,
+            z - 1.8,
+            signature.frame(time * 4. + index as f32),
+            1.25,
+        );
+        if matches!(index, 0 | 2 | 5) {
+            let phase = time * 0.5 + index as f32;
+            place(
+                x - 2.5 + phase.sin(),
+                z + 3.2 + 0.6 * phase.cos(),
+                assets.hen.frame(time * 3.),
+                0.85,
+            );
+        }
+        place(x - 5., z - 5., &assets.house, 1.5);
+        place(x + 6., z - 7., &assets.house, 1.9);
+        place(x + 4., z + 4., &assets.market_stall, 1.6);
+        place(x - 4., z + 3., &assets.village_lamp, 1.5);
+        place(x + 8., z + 2., &assets.village_lamp, 1.5);
+        place(x + 4., z + 5.5, &assets.local_vendor, 1.5);
+        // A short repeatable route keeps passers-by on the plaza.
+        let phase = time * 0.4 + index as f32;
+        place(x + phase.sin() * 4., z + 0.6, &assets.local_sage, 1.45);
+        place(
+            x - 3.,
+            z + 3. + phase.cos() * 1.2,
+            &assets.local_vendor,
+            1.35,
+        );
+        for &(dx, dz) in &[(-9., 6.), (-12., 8.), (-9., 10.), (12., 5.)] {
+            place(x + dx, z + dz, &assets.tree, 1.6);
+        }
+    }
+    // Trees in peripheral groves leave the playable roads and riverbanks clear.
+    for &(x, z) in &[
+        (-260.0, -244.0),
+        (-108.0, -252.0),
+        (84.0, -252.0),
+        (256.0, -228.0),
+        (-260.0, 76.0),
+        (272.0, 72.0),
+        (-256.0, 256.0),
+        (-116.0, 256.0),
+        (88.0, 260.0),
+        (256.0, 248.0),
+    ] {
+        for &(dx, dz) in &[(-4., 2.), (0., -3.), (3., 1.), (5., 5.), (-2., 6.)] {
+            place(x + dx, z + dz, &assets.tree, 1.8);
+        }
+    }
+    if world.journal.clinic {
+        place(-192., 163., &assets.house, 1.5);
+        place(-192., 165., &assets.crystal, 0.55);
+    }
+    place(-8., -18.4, &assets.village_well, 1.35);
+    place(24., -18.2, &assets.market_stall, 1.35);
+    for (i, npc) in crate::systems::NPCS.iter().enumerate() {
+        let sprite = if i % 2 == 0 {
+            &assets.local_vendor
+        } else {
+            &assets.local_sage
+        };
+        let p = world.npc_pos(npc);
+        place(p.x, p.y, sprite, 1.65);
+    }
+}
+
+/// Sample only nearby landscape cells; scenery stays fixed as the camera rotates.
+fn draw_frontier<'a>(
+    stacks: &mut Vec<StackDraw<'a>>,
+    cam: &Camera,
+    assets: &'a Assets,
+    world: &World,
+) {
+    let (cell, limit, sprite) = if world.in_abyss {
+        (
+            12.,
+            crate::world::ABYSS_LIMIT,
+            &assets.abyss_relic[world.depth],
+        )
+    } else {
+        (18., crate::world::WORLD_LIMIT, &assets.tree)
+    };
+    let cx = (cam.focus.x / cell).floor() as i32;
+    let cz = (cam.focus.y / cell).floor() as i32;
+    for iz in cz - 4..=cz + 4 {
+        for ix in cx - 4..=cx + 4 {
+            let seed = (ix as u32).wrapping_mul(73856093) ^ (iz as u32).wrapping_mul(19349663);
+            let x = (ix as f32 + 0.18 + (seed % 61) as f32 / 100.) * cell;
+            let z = (iz as f32 + 0.18 + ((seed >> 9) % 61) as f32 / 100.) * cell;
+            if x.abs().max(z.abs()) > limit - 2. {
+                continue;
+            }
+            if world.in_abyss {
+                if x.abs() < 6.
+                    || (z - crate::expedition::PRISM.y).abs() < 4.
+                    || Vec2::new(x, z).distance_to(crate::expedition::ARCH) < 5.
+                {
+                    continue;
+                }
+            } else if (x - world.river.center_x).abs() < world.river.half_width + 3.
+                || VILLAGE_ROADS
+                    .iter()
+                    .any(|&(rx, rz, w, h)| (x - rx).abs() < w + 3. && (z - rz).abs() < h + 3.)
+                || crate::expedition::SITES
+                    .iter()
+                    .any(|s| (x - s.2).abs() < 13. && (z - s.3).abs() < 12.)
+                || world
+                    .plots
+                    .iter()
+                    .any(|p| (x - p.x).abs() < 4. && (z - p.z).abs() < 4.)
+                || Vec2::new(x, z).distance_to(Vec2::new(PORTAL_X, PORTAL_Z)) < 12.
+                || Vec2::new(x, z).distance_to(Vec2::new(HOUSE_X, HOUSE_Z)) < 9.
+            {
+                continue;
+            }
+            let sprite = if world.in_abyss && seed % 4 == 0 {
+                assets.depth_life[world.depth].frame(world.elapsed * 3. + ((seed >> 5) % 4) as f32)
+            } else {
+                sprite
+            };
+            push(
+                stacks,
+                cam,
+                Vec2::new(x, z),
+                SpriteStack {
+                    sprite,
+                    layers: 2,
+                    spacing: 0.5,
+                    scale: 0.8 + (seed % 9) as f32 * 0.08,
+                    base_shade: 0.75,
+                },
+                0.,
+                0.,
+                0.,
+            );
+        }
+    }
+}
+
+fn draw_abyss(canvas: &mut Canvas, cam: &Camera, floor: &crate::render::Sprite) {
+    use crate::world::{ABYSS_ALTAR_Z, ABYSS_EXIT_Z, ABYSS_LIMIT};
+    let projection = cam.projection();
+    for y in 0..VIEW_H {
+        for x in 0..VIEW_W {
+            let local = projection.unapply(Vec2::new(
+                x as f32 + 0.5 - VIEW_W as f32 / 2.0,
+                y as f32 + 0.5 - VIEW_H as f32 / 2.0,
+            ));
+            let wx = cam.focus.x + local.x;
+            let wz = cam.focus.y + local.y;
+            let edge = wx.abs().max(wz.abs());
+            let brick_x = wx + (wz.div_euclid(1.6) as i32 & 1) as f32 * 1.5;
+            let color = if edge > ABYSS_LIMIT + 0.5 {
+                [22, 20, 38, 255]
+            } else if edge >= ABYSS_LIMIT {
+                [103, 82, 131, 255]
+            } else if wx.abs() < 2.4
+                || ((0.0..=crate::expedition::ARCH.x).contains(&wx)
+                    && (wz - crate::expedition::PRISM.y).abs() < 1.)
+            {
+                let seam = brick_x.rem_euclid(3.0);
+                let row = wz.rem_euclid(1.6);
+                if seam < 0.10 || row < 0.12 {
+                    [49, 45, 63, 255]
+                } else if row < 0.23 {
+                    [107, 95, 108, 255]
+                } else if (wx.abs() - 2.1).abs() < 0.10 {
+                    [154, 135, 112, 255]
+                } else {
+                    [83, 74, 88, 255]
+                }
+            } else {
+                let u = ((wx * 8.).floor() as i32).rem_euclid(floor.w as i32);
+                let v = ((wz * 8.).floor() as i32).rem_euclid(floor.h as i32);
+                floor.pixel(u as u32, v as u32)
+            };
+            canvas.set(x as i32, y as i32, color);
+        }
+    }
+    for (z, color) in [
+        (ABYSS_EXIT_Z, [106, 208, 194, 255]),
+        (ABYSS_ALTAR_Z, [201, 133, 225, 255]),
+    ] {
+        let center = Vec2::new(0., z);
+        canvas.draw_world_ellipse(cam, center, Vec2::new(2.8, 2.8), [63, 60, 79, 255], 1.);
+        canvas.draw_world_ring(cam, center, 2.14, 2.22, [126, 112, 135, 255], 1.);
+        canvas.draw_world_ring(cam, Vec2::new(0.0, z), 2.6, 2.8, color, 1.0);
+        for k in 0..8 {
+            let theta = k as f32 * std::f32::consts::FRAC_PI_4;
+            let p = center.add(Vec2::new(theta.cos(), theta.sin()).scale(2.48));
+            canvas.draw_world_rect(cam, p, Vec2::new(0.13, 0.13), color, 1.);
+        }
+    }
 }
 
 fn sort_stacks(stacks: &mut [StackDraw<'_>]) {
@@ -350,11 +852,10 @@ fn push<'a>(
     });
 }
 
-/// Latar rumput dengan pola kotak yang ikut berputar bersama dunia.
-fn draw_grass(canvas: &mut Canvas, cam: &Camera, light: f32) {
+/// Latar rumput dengan tekstur rumput dan bunga yang ikut berputar bersama dunia.
+fn draw_grass(canvas: &mut Canvas, cam: &Camera, meadow: &crate::render::Sprite, light: f32) {
     let projection = cam.projection();
-    let base = lit_color(GRASS, 1.0, light);
-    let alternate = lit_color(GRASS_ALT, 1.0, light);
+
     for y in 0..VIEW_H {
         for x in 0..VIEW_W {
             let local = projection.unapply(Vec2::new(
@@ -363,8 +864,10 @@ fn draw_grass(canvas: &mut Canvas, cam: &Camera, light: f32) {
             ));
             let wx = cam.focus.x + local.x;
             let wz = cam.focus.y + local.y;
-            let tile = ((wx / 4.0).floor() as i32 + (wz / 4.0).floor() as i32) & 1;
-            canvas.set(x as i32, y as i32, if tile == 0 { base } else { alternate });
+            let tx = ((wx * 8.0).floor() as i32).rem_euclid(meadow.w as i32);
+            let ty = ((wz * 8.0).floor() as i32).rem_euclid(meadow.h as i32);
+            let grass = meadow.pixel(tx as u32, ty as u32);
+            canvas.set(x as i32, y as i32, lit_color(grass, 1.0, light));
         }
     }
 }
@@ -457,11 +960,11 @@ mod tests {
     #[test]
     fn sungai_tergambar_biru_di_layar() {
         let mut world = World::new();
-        world.player.pos = Vec2::new(-5.0, 0.0);
+        world.player.pos = Vec2::new(crate::river::RIVER_CENTER_X + 4., 0.0);
         let assets = Assets::load();
         let mut canvas = Canvas::new(VIEW_W, VIEW_H);
         render(&world, &assets, &mut canvas);
-        // Titik tengah sungai (x = -9) relatif pemain (-5) -> 40 px ke kiri.
+        // River center is four units (40 pixels) west of the camera.
         let index = (90 * VIEW_W + 120) * 4;
         let pixel = &canvas.pixels[index..index + 4];
         assert!(
