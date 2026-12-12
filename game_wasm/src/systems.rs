@@ -335,10 +335,10 @@ pub struct NpcDef {
 }
 
 pub const NPCS: &[NpcDef] = &[
-    NpcDef { id: "mira", name: "Mira", faction: "Hollowmere", greeting: "Hasil panenmu selalu laku di kiosku.", x: 6.0, z: -4.0 },
-    NpcDef { id: "toran", name: "Toran", faction: "Hollowmere", greeting: "Bawa kristal, aku akan menempa gear untukmu.", x: 13.0, z: -5.0 },
-    NpcDef { id: "sela", name: "Sela", faction: "Kekaisaran", greeting: "Gerbang kedalaman tidak untuk orang sembarangan.", x: -10.0, z: 9.0 },
-    NpcDef { id: "nyx", name: "Nyx", faction: "Abbys", greeting: "Permukaan masih hangat... aku merindukannya.", x: -16.0, z: 3.0 },
+    NpcDef { id: "mira", name: "Mira", faction: "Hollowmere", greeting: "Hasil panenmu selalu laku di kiosku.", x: 24.0, z: -16.0 },
+    NpcDef { id: "toran", name: "Toran", faction: "Hollowmere", greeting: "Bawa kristal, aku akan menempa gear untukmu.", x: 52.0, z: -20.0 },
+    NpcDef { id: "sela", name: "Sela", faction: "Kekaisaran", greeting: "Gerbang kedalaman tidak untuk orang sembarangan.", x: -84.0, z: 40.0 },
+    NpcDef { id: "nyx", name: "Nyx", faction: "Abbys", greeting: "Permukaan masih hangat... aku merindukannya.", x: -112.0, z: 12.0 },
 ];
 
 pub fn npc_def(id: &str) -> Option<&'static NpcDef> {

@@ -1,0 +1,10 @@
+#field-book{width:min(860px,96vw);max-height:92dvh;overflow:auto;background:#172426;color:#f3e6cb;border:2px solid #9a8765;border-radius:10px;padding:18px;font:15px/1.45 system-ui,sans-serif}
+#field-book::backdrop{background:#101923c9}
+#field-book header,.book-grid{display:flex;gap:18px}#field-book header{justify-content:space-between;align-items:center}
+#field-book h2,#field-book h3{margin:8px 0}#field-book p{margin:6px 0 12px}
+.book-grid>section{flex:1;min-width:0}#atlas,#vectors{width:100%;height:auto;background:#223533;border-radius:5px}#vectors{max-width:210px}
+#field-book button,#field-book select,#book-open,#touch-pad button,.equip-item{background:#304446;color:#fff2d4;border:1px solid #879581;border-radius:4px;padding:6px;font:inherit;cursor:pointer}
+#field-book button:disabled{opacity:.55}#districts p{margin-bottom:5px}#districts button{margin-bottom:9px}
+#book-open,#touch-pad{pointer-events:auto}#touch-pad{display:none}#book-feedback{color:#f0cf83}
+@media(max-width:660px){.book-grid{display:block}#atlas{max-width:300px}#hud-quest,#controls{display:none}#hud-top-left,#hud-top-right{font-size:11px;max-width:48vw}#hud-top-left .panel,#hud-top-right .panel{padding:3px 5px}.hp-bar{width:60px}}
+@media(pointer:coarse){#touch-pad{display:flex;flex-wrap:wrap;gap:4px;position:absolute;bottom:4px;left:4px;max-width:min(96vw,640px)}#touch-pad button{touch-action:none;min-width:39px;min-height:39px}#controls{display:none}}

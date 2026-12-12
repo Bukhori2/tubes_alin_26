@@ -22,25 +22,28 @@ use crate::tuning::{TuningReport, TuningTable};
 use crate::weather::Weather;
 use crate::wind::Wind;
 
-pub const WORLD_LIMIT: f32 = 38.0;
+pub const WORLD_LIMIT: f32 = 304.0;
 pub const DAY_LENGTH: f32 = 120.0;
 
-pub const PORTAL_X: f32 = -14.0;
-pub const PORTAL_Z: f32 = 6.0;
-pub const HOUSE_X: f32 = 10.0;
-pub const HOUSE_Z: f32 = -8.0;
+pub const ABYSS_LIMIT: f32 = 56.0;
+pub const ABYSS_EXIT_Z: f32 = 40.0;
+pub const ABYSS_ALTAR_Z: f32 = -20.0;
+pub const PORTAL_X: f32 = -96.0;
+pub const PORTAL_Z: f32 = 24.0;
+pub const HOUSE_X: f32 = 40.0;
+pub const HOUSE_Z: f32 = -32.0;
 
 pub const TREE_SPOTS: [(f32, f32); 10] = [
-    (-20.0, -14.0),
-    (-24.0, 8.0),
-    (-2.0, -18.0),
-    (16.0, 10.0),
-    (22.0, -4.0),
-    (18.0, 18.0),
-    (-4.0, 20.0),
-    (26.0, 6.0),
-    (-18.0, -24.0),
-    (8.0, -16.0),
+    (-80.0, -56.0),
+    (-96.0, 32.0),
+    (-8.0, -72.0),
+    (64.0, 40.0),
+    (88.0, -16.0),
+    (72.0, 72.0),
+    (-16.0, 80.0),
+    (104.0, 24.0),
+    (-72.0, -96.0),
+    (32.0, -64.0),
 ];
 
 pub const PLOT_COUNT: usize = 6;
@@ -115,7 +118,7 @@ pub struct Plot {
     pub timer: f32,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Enemy {
     pub x: f32,
     pub z: f32,
@@ -124,11 +127,12 @@ pub struct Enemy {
     pub hit_flash: f32,
     pub wander: Vec2,
     pub wander_timer: f32,
+    pub tactics: crate::combat::Tactics,
     pub from_wave: bool,
     pub boss: bool,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Drop {
     pub x: f32,
     pub z: f32,
@@ -137,9 +141,18 @@ pub struct Drop {
 }
 
 pub struct World {
+    pub journal: crate::expedition::Journal,
+    pub dash_left: f32,
+    pub dash_direction: Vec2,
+    pub drift: Vec2,
+    pub bolts: Vec<crate::combat::Bolt>,
     pub state: GameState,
     pub player: Player,
     pub plots: Vec<Plot>,
+    pub in_abyss: bool,
+    inactive_enemies: Vec<Enemy>,
+    inactive_drops: Vec<Drop>,
+    inactive_wave: bool,
     pub enemies: Vec<Enemy>,
     pub drops: Vec<Drop>,
     pub weather: Weather,
@@ -183,8 +196,8 @@ impl World {
         let mut plots = Vec::with_capacity(PLOT_COUNT);
         for i in 0..PLOT_COUNT {
             plots.push(Plot {
-                x: 5.0 + (i % 3) as f32 * 2.6,
-                z: 4.0 + (i / 3) as f32 * 2.6,
+                x: 40.0 + (i % 3) as f32 * 2.6,
+                z: 36.0 + (i / 3) as f32 * 2.6,
                 planted: false,
                 stage: 0,
                 timer: 0.0,
@@ -210,6 +223,15 @@ impl World {
                 moving: false,
             },
             plots,
+            journal: Default::default(),
+            dash_left: 0.,
+            dash_direction: Vec2::ZERO,
+            drift: Vec2::ZERO,
+            bolts: vec![],
+            in_abyss: false,
+            inactive_enemies: Vec::new(),
+            inactive_drops: Vec::new(),
+            inactive_wave: false,
             enemies: Vec::new(),
             drops: Vec::new(),
             weather: Weather::new(),
@@ -264,7 +286,7 @@ impl World {
     /// `R(-yaw)` supaya "atas" di layar selalu menjadi arah gerak pemain
     /// berapa pun rotasi kameranya. Normalisasi dilakukan di ruang layar agar
     /// kecepatan diagonal tetap konsisten.
-    fn input_direction(&self) -> Vec2 {
+    pub(crate) fn input_direction(&self) -> Vec2 {
         let mut screen = Vec2::ZERO;
         if self.input_mask & BTN_UP != 0 {
             screen.y -= 1.0;
@@ -375,34 +397,81 @@ impl World {
             self.toast_timer -= dt;
         }
 
+        let limit = if self.in_abyss {
+            ABYSS_LIMIT
+        } else {
+            WORLD_LIMIT
+        };
         // Gerak pemain, dimodulasi angin dan dihalangi sungai.
         let move_dir = self.input_direction();
-        self.player.moving = move_dir.norm() > 0.0;
+        let outer = self.in_abyss && self.player.pos.x.abs() > 2.4;
+        if let Some(i) = self.nearby_site() {
+            self.journal.visited[i] = true;
+        }
+        let regen = if self.equipment.accessory.as_deref() == Some("farmer_ring") {
+            26.
+        } else {
+            17.
+        };
+        if !(outer && self.depth == 4) {
+            self.journal.stamina = (self.journal.stamina + regen * dt).min(100.);
+        }
+        if outer && self.depth == 2 {
+            self.journal.stamina = (self.journal.stamina - 25. * dt).max(0.);
+        }
+        let mut velocity = move_dir.scale(PLAYER_SPEED * self.wind.speed_factor(move_dir));
+        if outer {
+            match self.depth {
+                0 => velocity = velocity.scale(0.7),
+                1 => velocity.x += 2.,
+                3 => {
+                    self.drift = self
+                        .drift
+                        .add(velocity.sub(self.drift).scale(1. - (-3. * dt).exp()));
+                    velocity = self.drift;
+                }
+                _ => {}
+            }
+        } else {
+            self.drift = Vec2::ZERO;
+        }
+        if move_dir.norm() > 0. && self.dash_left <= 0. {
+            self.journal.facing = move_dir;
+        }
+        let mut step = velocity.scale(dt);
+        if self.dash_left > 0. {
+            let t = self.dash_left.min(dt);
+            step = self
+                .dash_direction
+                .scale(22. * t)
+                .add(velocity.scale(dt - t));
+            self.dash_left -= t;
+        }
+        self.player.moving = step.norm() > 0.;
         if self.player.moving {
-            let speed = PLAYER_SPEED * self.wind.speed_factor(move_dir);
-            let step = move_dir.normalize_or_zero().scale(speed * dt);
             let mut next = self.player.pos.add(step);
             // Coba tiap sumbu terpisah agar pemain meluncur di tepian sungai.
-            if self
-                .river
-                .blocks(next.x, self.player.pos.y, self.bridge.open)
+            if !self.in_abyss
+                && self
+                    .river
+                    .blocks(next.x, self.player.pos.y, self.bridge.open)
             {
                 next.x = self.player.pos.x;
             }
-            if self.river.blocks(next.x, next.y, self.bridge.open) {
+            if !self.in_abyss && self.river.blocks(next.x, next.y, self.bridge.open) {
                 next.y = self.player.pos.y;
             }
-            self.player.pos = next.clamped(-WORLD_LIMIT, WORLD_LIMIT);
+            self.player.pos = next.clamped(-limit, limit);
             self.player.anim_timer += dt;
         }
 
         // Pertumbuhan tanaman, dipercepat/diperlambat cuaca.
         let growth = self.weather.growth_multiplier();
-        for plot in &mut self.plots {
+        for (i, plot) in self.plots.iter_mut().enumerate() {
             if !plot.planted || plot.stage >= 3 {
                 continue;
             }
-            plot.timer += dt * growth;
+            plot.timer += dt * growth * [1., 1.4, 0.75][self.journal.planted[i].min(2) as usize];
             if plot.timer >= GROW_STAGE_SECS {
                 plot.timer = 0.0;
                 plot.stage += 1;
@@ -414,6 +483,12 @@ impl World {
         let mut rng = self.rng.get();
         let mut damage_taken = 0;
         for enemy in &mut self.enemies {
+            if self.in_abyss {
+                if enemy.tick_tactics(dt, player_pos, &mut self.bolts, layer(self.depth).boss_hp) {
+                    damage_taken = damage_taken.max(if enemy.boss { 3 } else { 2 });
+                }
+                continue;
+            }
             let to_player = player_pos.sub(Vec2::new(enemy.x, enemy.z));
             let distance = to_player.norm();
             let velocity = if distance < CHASE_RANGE {
@@ -427,24 +502,40 @@ impl World {
                 }
                 enemy.wander.scale(WANDER_SPEED)
             };
-            enemy.x = (enemy.x + velocity.x * dt).clamp(-WORLD_LIMIT, WORLD_LIMIT);
-            enemy.z = (enemy.z + velocity.y * dt).clamp(-WORLD_LIMIT, WORLD_LIMIT);
+            enemy.x = (enemy.x + velocity.x * dt).clamp(-limit, limit);
+            enemy.z = (enemy.z + velocity.y * dt).clamp(-limit, limit);
             enemy.atk_cd = (enemy.atk_cd - dt).max(0.0);
             enemy.hit_flash = (enemy.hit_flash - dt).max(0.0);
             if distance < ENEMY_ATTACK_RANGE && enemy.atk_cd <= 0.0 {
                 enemy.atk_cd = ENEMY_ATTACK_CD;
-                damage_taken += 1;
+                damage_taken = damage_taken.max(1);
             }
         }
+        self.bolts.retain_mut(|b| {
+            let delta = b.velocity.scale(dt);
+            let offset = player_pos.sub(b.pos);
+            let t = (offset.dot(delta) / delta.dot(delta).max(1e-6)).clamp(0., 1.);
+            let hit = offset.sub(delta.scale(t)).norm() < 0.8;
+            b.pos = b.pos.add(delta);
+            b.life -= dt;
+            if hit {
+                damage_taken = damage_taken.max(2);
+            }
+            !hit && b.life > 0.
+        });
         self.rng.set(rng);
-        for _ in 0..damage_taken {
-            self.damage_player(1);
+        if damage_taken > 0 {
+            self.damage_player(damage_taken);
         }
 
         // Spawn malam hari di sekitar portal.
         let light = self.light();
         self.spawn_timer -= dt;
-        if light < 0.35 && self.spawn_timer <= 0.0 && self.enemies.len() < MAX_ENEMIES {
+        if !self.in_abyss
+            && light < 0.35
+            && self.spawn_timer <= 0.0
+            && self.enemies.len() < MAX_ENEMIES
+        {
             self.spawn_timer = 5.0;
             let ox = (self.rng_next() - 0.5) * 14.0;
             let oz = (self.rng_next() - 0.5) * 14.0;
@@ -457,7 +548,7 @@ impl World {
         let mut i = 0;
         while i < self.drops.len() {
             let drop = &mut self.drops[i];
-            if self.river.contains(drop.x, drop.z) {
+            if !self.in_abyss && self.river.contains(drop.x, drop.z) {
                 let (x, z) = self.river.advect(drop.x, drop.z, dt);
                 drop.x = x;
                 drop.z = z;
@@ -482,7 +573,48 @@ impl World {
 
     // ------------------------------------------------------------- aksi
 
+    fn switch_map(&mut self) {
+        std::mem::swap(&mut self.enemies, &mut self.inactive_enemies);
+        std::mem::swap(&mut self.drops, &mut self.inactive_drops);
+        std::mem::swap(&mut self.state.wave_active, &mut self.inactive_wave);
+        self.bolts.clear();
+        self.drift = Vec2::ZERO;
+        self.dash_left = 0.;
+        self.in_abyss = !self.in_abyss;
+        self.player.pos = if self.in_abyss {
+            Vec2::new(0.0, ABYSS_EXIT_Z - 1.5)
+        } else {
+            Vec2::new(PORTAL_X, PORTAL_Z + 1.5)
+        };
+        self.attack_flash = 0.0;
+    }
+
     pub fn interact(&mut self) {
+        if self.in_abyss {
+            if self.player.pos.distance_to(crate::expedition::ARCH) < 2. {
+                if self.journal.prism[self.depth] {
+                    self.player.pos = Vec2::new(0., ABYSS_ALTAR_Z + 2.2);
+                    self.toast("Gerbang prisma menuju altar. Tekan E untuk memulai tantangan.");
+                } else {
+                    self.toast("Selaraskan prisma timur untuk membuka gerbang.");
+                }
+                return;
+            }
+            if self.player.pos.distance_to(Vec2::new(0.0, ABYSS_EXIT_Z)) < INTERACT_PORTAL_RANGE {
+                self.switch_map();
+                self.toast("Kembali ke desa.");
+            } else if self.player.pos.distance_to(Vec2::new(0.0, ABYSS_ALTAR_Z))
+                < INTERACT_PORTAL_RANGE
+                && !self.has_boss()
+            {
+                self.start_wave();
+            }
+            return;
+        }
+        if let Some(i) = self.nearby_site() {
+            self.district_service(i);
+            return;
+        }
         if let Some(index) = self.nearest_plot() {
             let message;
             let mut harvested = false;
@@ -492,20 +624,30 @@ impl World {
                     if self.state.seeds <= 0 {
                         message = "Benih habis.";
                     } else {
+                        self.journal.planted[index] = self.journal.crop;
                         self.state.seeds -= 1;
                         plot.planted = true;
                         plot.stage = 0;
                         plot.timer = 0.0;
-                        message = "Benih gandum ditanam.";
+                        message = ["Gandum ditanam.", "Herba ditanam.", "Umbi tempa ditanam."]
+                            [self.journal.crop as usize];
                     }
                 } else if plot.stage >= 3 {
-                    self.state.wheat += 2;
+                    match self.journal.planted[index] {
+                        1 => self.state.potion += 1,
+                        2 => self.state.crystal += 2,
+                        _ => self.state.wheat += 2,
+                    }
                     self.state.seeds += 1;
                     plot.planted = false;
                     plot.stage = 0;
                     plot.timer = 0.0;
-                    harvested = true;
-                    message = "Panen: gandum +2, benih +1.";
+                    harvested = self.journal.planted[index] == 0;
+                    message = [
+                        "Panen: gandum +2, benih +1.",
+                        "Herba menjadi 1 ramuan, benih +1.",
+                        "Umbi tempa menghasilkan 2 kristal, benih +1.",
+                    ][self.journal.planted[index] as usize];
                 } else {
                     message = "Tanaman belum siap dipanen.";
                 }
@@ -517,15 +659,21 @@ impl World {
             return;
         }
         if Vec2::new(PORTAL_X, PORTAL_Z).distance_to(self.player.pos) < INTERACT_PORTAL_RANGE {
-            self.start_wave();
+            self.switch_map();
+            self.toast("Memasuki Abyss.");
+            return;
+        }
+        if let Some(npc) = self.nearest_npc() {
+            if npc.id == "mira" && self.journal.contract == 0 {
+                self.journal.contract = 1;
+                self.toast("Pesanan Mira: bawa 2 gandum ke Toran. Hadiah 12 koin dan ramuan.");
+            } else {
+                self.talk_to(npc.id);
+            }
             return;
         }
         if let Some(station) = self.nearest_station() {
             self.craft(station);
-            return;
-        }
-        if let Some(npc) = self.nearest_npc() {
-            self.talk_to(npc.id);
         }
     }
 
@@ -543,12 +691,27 @@ impl World {
     }
 
     fn nearest_npc(&self) -> Option<&'static crate::systems::NpcDef> {
+        let station_distance = [WORKBENCH_POS, FURNACE_POS, ALTAR_POS]
+            .iter()
+            .map(|&(x, z)| Vec2::new(x, z).distance_to(self.player.pos))
+            .fold(f32::INFINITY, f32::min);
         NPCS.iter()
-            .find(|npc| Vec2::new(npc.x, npc.z).distance_to(self.player.pos) < INTERACT_NPC_RANGE)
+            .filter(|npc| {
+                let d = self.npc_pos(npc).distance_to(self.player.pos);
+                d < INTERACT_NPC_RANGE && d <= station_distance
+            })
+            .min_by(|a, b| {
+                self.npc_pos(a)
+                    .distance_to(self.player.pos)
+                    .total_cmp(&self.npc_pos(b).distance_to(self.player.pos))
+            })
     }
 
     fn can_afford(&self, recipe: &crate::systems::Recipe) -> bool {
-        recipe.cost.iter().all(|(id, amount)| self.have_count(id) >= *amount)
+        recipe
+            .cost
+            .iter()
+            .all(|(id, amount)| self.have_count(id) >= *amount)
     }
 
     /// Jumlah bahan yang dimiliki (wallet kebun atau inventori).
@@ -564,6 +727,9 @@ impl World {
 
     /// Apakah pemain cukup dekat dengan stasiun tertentu?
     pub fn near_station(&self, station: Station) -> bool {
+        if self.in_abyss {
+            return false;
+        }
         let (x, z) = match station {
             Station::Workbench => WORKBENCH_POS,
             Station::Furnace => FURNACE_POS,
@@ -606,7 +772,10 @@ impl World {
             if let Some(item) = def.item {
                 self.grant(item, 1);
             }
-            self.toast(&format!("Quest selesai: {} (+{} koin)", def.title, def.coins));
+            self.toast(&format!(
+                "Quest selesai: {} (+{} koin)",
+                def.title, def.coins
+            ));
         }
     }
 
@@ -625,23 +794,61 @@ impl World {
             return false;
         };
         if !self.near_station(recipe.station) {
-            self.toast(&format!("Dekati {} untuk membuat ini.", recipe.station.label()));
+            self.toast(&format!(
+                "Dekati {} untuk membuat ini.",
+                recipe.station.label()
+            ));
             return false;
         }
         if !self.can_afford(recipe) {
             self.toast("Bahan tidak cukup.");
             return false;
         }
+        if !matches!(
+            recipe.output,
+            "coins" | "wheat" | "crystal" | "seeds" | "potion"
+        ) && self.inventory.count(recipe.output) == 0
+            && self.inventory.slots.len() >= Inventory::CAPACITY
+        {
+            self.toast("Inventori penuh.");
+            return false;
+        }
         self.pay(recipe);
-        let name = item_def(recipe.output).map(|def| def.name).unwrap_or(recipe.output);
+        let name = item_def(recipe.output)
+            .map(|def| def.name)
+            .unwrap_or(recipe.output);
         self.grant(recipe.output, recipe.output_count);
-        self.toast(&format!("{} dibuat: {} x{}", recipe.station.label(), name, recipe.output_count));
+        self.toast(&format!(
+            "{} dibuat: {} x{}",
+            recipe.station.label(),
+            name,
+            recipe.output_count
+        ));
         self.record_quest(QuestEvent::Craft, "any", 1);
         true
     }
 
     pub fn talk_to(&mut self, npc_id: &str) {
+        if self.in_abyss {
+            return;
+        }
         let Some(npc) = npc_def(npc_id) else { return };
+        if npc_id == "toran" && self.journal.contract == 1 && self.state.wheat >= 2 {
+            self.state.wheat -= 2;
+            self.journal.contract = 2;
+            self.toast("Kompas terakit. Selaraskan prisma timur Abyss.");
+            return;
+        }
+        if npc_id == "mira" && self.journal.contract == 3 {
+            self.coins += 12;
+            self.state.potion += 1;
+            self.journal.contract = 4;
+            self.toast("Ekspedisi selesai: +12 koin dan 1 ramuan.");
+            return;
+        }
+        if npc_id == "mira" && self.journal.contract == 0 {
+            self.journal.contract = 1;
+        }
         let greeting = npc.greeting;
         match npc_id {
             "mira" => {
@@ -677,6 +884,10 @@ impl World {
         if self.player.attack_cd > 0.0 {
             return;
         }
+        let aim = self.input_direction();
+        if aim.norm() > 0. {
+            self.journal.facing = aim;
+        }
         self.player.attack_cd = ATTACK_CD;
         self.attack_flash = 1.0;
         let player_pos = self.player.pos;
@@ -687,11 +898,34 @@ impl World {
             if offset.norm() > ATTACK_RANGE {
                 continue;
             }
+            if offset.norm() > 0.2 && self.journal.facing.dot(offset.normalize_or_zero()) < 0.1 {
+                continue;
+            }
+            if !self.in_abyss
+                && (self.river.blocks(
+                    player_pos.x + offset.x * 0.5,
+                    player_pos.y + offset.y * 0.5,
+                    self.bridge.open,
+                ) || self.river.blocks(enemy.x, enemy.z, self.bridge.open))
+            {
+                continue;
+            }
+            if self.in_abyss
+                && enemy.tactics.kind == crate::combat::Kind::Guard
+                && enemy.tactics.phase != crate::combat::Phase::Recover
+            {
+                continue;
+            }
             enemy.hp -= damage;
             enemy.hit_flash = 0.15;
             let knockback = offset.normalize_or_zero().scale(1.2);
-            enemy.x = (enemy.x + knockback.x).clamp(-WORLD_LIMIT, WORLD_LIMIT);
-            enemy.z = (enemy.z + knockback.y).clamp(-WORLD_LIMIT, WORLD_LIMIT);
+            let limit = if self.in_abyss {
+                ABYSS_LIMIT
+            } else {
+                WORLD_LIMIT
+            };
+            enemy.x = (enemy.x + knockback.x).clamp(-limit, limit);
+            enemy.z = (enemy.z + knockback.y).clamp(-limit, limit);
             if enemy.hp <= 0 {
                 defeated.push(index);
             }
@@ -703,6 +937,7 @@ impl World {
                 z: enemy.z,
                 in_river: 0.0,
             });
+            self.inventory.add("slime_jelly", 1);
             self.record_quest(QuestEvent::Kill, "slime", 1);
             if enemy.boss {
                 self.defeat_boss();
@@ -739,7 +974,9 @@ impl World {
     /// Menghabiskan waktu dunia sebanding jumlah langkah; Tangga memberi
     /// +2 kristal, Jebakan -2 HP (tidak mematikan), Pulang tanpa efek.
     pub fn explore(&mut self) {
-        if Vec2::new(PORTAL_X, PORTAL_Z).distance_to(self.player.pos) >= INTERACT_PORTAL_RANGE {
+        if self.in_abyss
+            || Vec2::new(PORTAL_X, PORTAL_Z).distance_to(self.player.pos) >= INTERACT_PORTAL_RANGE
+        {
             self.toast("Tidak ada gema di sini. Dekati portal.");
             return;
         }
@@ -768,6 +1005,9 @@ impl World {
     /// Setel Meja Tuning di dekat rumah (tombol T): target acak dibulatkan
     /// -3..=3, lalu kombinasi bahan terbaik dihitung otomatis.
     pub fn tune(&mut self) {
+        if self.in_abyss {
+            return;
+        }
         if Vec2::new(GATE_POS.0, GATE_POS.1).distance_to(self.player.pos) < GATE_RANGE {
             self.test_gate();
             return;
@@ -804,11 +1044,7 @@ impl World {
         self.state.wave_active = true;
         for _ in 0..3 {
             let angle = self.rng_next() * std::f32::consts::TAU;
-            self.spawn_slime(
-                PORTAL_X + angle.cos() * 4.0,
-                PORTAL_Z + angle.sin() * 4.0,
-                true,
-            );
+            self.spawn_slime(angle.cos() * 4.0, ABYSS_ALTAR_Z + angle.sin() * 4.0, true);
         }
         self.toast("Gelombang kedalaman dimulai!");
     }
@@ -823,6 +1059,14 @@ impl World {
             hit_flash: 0.0,
             wander: Vec2::new(1.0, 0.0),
             wander_timer: 0.0,
+            tactics: crate::combat::Tactics {
+                kind: match self.enemies.len() % 3 {
+                    1 => crate::combat::Kind::Shooter,
+                    2 => crate::combat::Kind::Guard,
+                    _ => crate::combat::Kind::Charger,
+                },
+                ..Default::default()
+            },
             from_wave,
             boss: false,
         });
@@ -831,13 +1075,14 @@ impl World {
     fn spawn_boss(&mut self) {
         let boss = layer(self.depth);
         self.enemies.push(Enemy {
-            x: PORTAL_X,
-            z: PORTAL_Z,
+            x: 0.0,
+            z: ABYSS_ALTAR_Z,
             hp: boss.boss_hp,
             atk_cd: 0.0,
             hit_flash: 0.0,
             wander: Vec2::new(1.0, 0.0),
             wander_timer: 0.0,
+            tactics: Default::default(),
             from_wave: false,
             boss: true,
         });
@@ -857,7 +1102,10 @@ impl World {
             let abbys = self.relations.get("nyx");
             let empire = self.relations.get("sela");
             self.ending = decide_ending(abbys, empire);
-            self.toast(&format!("Rootwarden tumbang. Ending: {}", self.ending.label()));
+            self.toast(&format!(
+                "Rootwarden tumbang. Ending: {}",
+                self.ending.label()
+            ));
         } else {
             self.depth += 1;
             let next = layer(self.depth);
@@ -877,6 +1125,9 @@ impl World {
         self.state.hp -= mitigated;
         if self.state.hp <= 0 {
             self.state.hp = self.state.max_hp;
+            if self.in_abyss {
+                self.switch_map();
+            }
             self.player.pos = Vec2::ZERO;
             self.toast("Kamu tumbang... kembali ke pondok.");
         }
@@ -898,6 +1149,9 @@ impl World {
     // ------------------------------------------------------------- query HUD
 
     pub fn nearest_plot(&self) -> Option<usize> {
+        if self.in_abyss {
+            return None;
+        }
         let mut best = None;
         let mut best_distance = INTERACT_PLOT_RANGE;
         for (index, plot) in self.plots.iter().enumerate() {
@@ -911,22 +1165,51 @@ impl World {
     }
 
     pub fn prompt(&self) -> String {
+        if self.in_abyss {
+            if self.player.pos.distance_to(crate::expedition::ARCH) < 2. {
+                return if self.journal.prism[self.depth] {
+                    "E · Lewati gerbang ke altar"
+                } else {
+                    "Gerbang terkunci · Selaraskan prisma timur"
+                }
+                .into();
+            }
+            if self.player.pos.distance_to(Vec2::new(0.0, ABYSS_EXIT_Z)) < INTERACT_PORTAL_RANGE {
+                return "E · Kembali ke desa".into();
+            }
+            if self.player.pos.distance_to(Vec2::new(0.0, ABYSS_ALTAR_Z)) < INTERACT_PORTAL_RANGE
+                && !self.state.wave_active
+                && !self.has_boss()
+            {
+                return "E · Tantangan: +3 kristal, lalu boss. Kalah: pulang ke pondok.".into();
+            }
+            if self.near_prism() {
+                return "M · Prisma: proyeksikan dan transformasikan vektor".into();
+            }
+            return String::new();
+        }
+        if let Some(i) = self.nearby_site() {
+            let s = crate::expedition::SITES[i];
+            return format!("E · {} · {}", s.0, s.1);
+        }
         if let Some(index) = self.nearest_plot() {
             let plot = &self.plots[index];
             return if !plot.planted {
-                "E · Tanam benih gandum".to_string()
+                format!(
+                    "E · Tanam {}",
+                    ["gandum", "herba", "umbi tempa"][self.journal.crop as usize]
+                )
             } else if plot.stage >= 3 {
-                "E · Panen gandum".to_string()
+                format!(
+                    "E · Panen {}",
+                    ["gandum", "herba", "umbi tempa"][self.journal.planted[index] as usize]
+                )
             } else {
-                "Gandum sedang tumbuh...".to_string()
+                "Tanaman sedang tumbuh...".to_string()
             };
         }
         if Vec2::new(PORTAL_X, PORTAL_Z).distance_to(self.player.pos) < INTERACT_PORTAL_RANGE {
-            return if self.state.wave_active {
-                "Gelombang kedalaman berlangsung...".to_string()
-            } else {
-                "E · Mulai gelombang kedalaman".to_string()
-            };
+            return "E · Masuk ke Abyss".into();
         }
         if self.near_bridge() && !self.bridge.open {
             return "E · Bangun jembatan resonansi".to_string();
@@ -934,11 +1217,11 @@ impl World {
         if Vec2::new(GATE_POS.0, GATE_POS.1).distance_to(self.player.pos) < GATE_RANGE {
             return "T · Uji vektor Gerbang Eigen".to_string();
         }
-        if let Some(station) = self.nearest_station() {
-            return format!("E · Craft di {}", station.label());
-        }
         if let Some(npc) = self.nearest_npc() {
             return format!("E · Bicara dengan {}", npc.name);
+        }
+        if let Some(station) = self.nearest_station() {
+            return format!("E · Craft di {}", station.label());
         }
         String::new()
     }
@@ -947,6 +1230,9 @@ impl World {
 
     /// Apakah pemain berada di dekat titik jembatan (dari tepi mana pun).
     pub fn near_bridge(&self) -> bool {
+        if self.in_abyss {
+            return false;
+        }
         Vec2::new(self.river.center_x, BRIDGE_Z).distance_to(self.player.pos) < 4.5
     }
 
@@ -960,9 +1246,13 @@ impl World {
         let label = format!("({}, {})", vector[0], vector[1]);
         if correct {
             self.state.crystal += 2;
-            self.toast(&format!("Vektor {label} sejajar eigen → gerbang terbuka! Kristal +2."));
+            self.toast(&format!(
+                "Vektor {label} sejajar eigen → gerbang terbuka! Kristal +2."
+            ));
         } else {
-            self.toast(&format!("Vektor {label} bukan eigenvector. Tekan T untuk mencoba lagi."));
+            self.toast(&format!(
+                "Vektor {label} bukan eigenvector. Tekan T untuk mencoba lagi."
+            ));
         }
     }
 
@@ -988,6 +1278,16 @@ impl World {
 
     pub fn save(&self) -> SaveState {
         SaveState {
+            expedition: self.journal.clone(),
+            encounter: Some(crate::save::Encounter {
+                active: self.enemies.clone(),
+                inactive: self.inactive_enemies.clone(),
+                drops: self.drops.clone(),
+                other_drops: self.inactive_drops.clone(),
+                wave: self.state.wave_active,
+                other_wave: self.inactive_wave,
+                bolts: self.bolts.clone(),
+            }),
             version: SAVE_VERSION,
             hp: self.state.hp,
             seeds: self.state.seeds,
@@ -1014,6 +1314,7 @@ impl World {
             equipment: self.equipment.clone(),
             quests: self.quests.clone(),
             relations: self.relations.clone(),
+            in_abyss: self.in_abyss,
             depth: self.depth,
             cleared: self.cleared,
             ending: self.ending,
@@ -1034,6 +1335,10 @@ impl World {
             self.state.time_of_day = save.time_of_day.rem_euclid(1.0);
         }
         self.weather.set_state(save.weather);
+        self.in_abyss = save.in_abyss;
+        self.inactive_enemies.clear();
+        self.inactive_drops.clear();
+        self.inactive_wave = false;
         self.bridge.open = save.bridge_open;
         self.state.wave_active = false;
         self.player.pos = Vec2::new(
@@ -1043,7 +1348,10 @@ impl World {
         .clamped(-WORLD_LIMIT, WORLD_LIMIT);
         // Tanpa jembatan, pemain tidak mungkin berada di seberang sungai:
         // pindahkan ke tepi timur agar tidak terjebak.
-        if !self.bridge.open && self.player.pos.x < self.river.center_x {
+        if self.in_abyss {
+            self.player.pos = self.player.pos.clamped(-ABYSS_LIMIT, ABYSS_LIMIT);
+        }
+        if !self.in_abyss && !self.bridge.open && self.player.pos.x < self.river.center_x {
             self.player.pos.x = self.river.center_x + self.river.half_width + 1.0;
         }
         for (plot, saved) in self.plots.iter_mut().zip(save.plots.iter()) {
@@ -1071,6 +1379,25 @@ impl World {
         self.gate.attempt = save.gate_attempt;
         self.enemies.clear();
         self.drops.clear();
+        self.dash_left = 0.;
+        self.drift = Vec2::ZERO;
+        self.bolts.clear();
+        self.journal = save.expedition.clone();
+        self.journal.contract = self.journal.contract.min(4);
+        self.journal.crop = self.journal.crop.min(2);
+        self.journal.stamina = self.journal.stamina.clamp(0., 100.);
+        for crop in &mut self.journal.planted {
+            *crop = (*crop).min(2);
+        }
+        if let Some(e) = &save.encounter {
+            self.enemies = e.active.clone();
+            self.inactive_enemies = e.inactive.clone();
+            self.drops = e.drops.clone();
+            self.inactive_drops = e.other_drops.clone();
+            self.state.wave_active = e.wave;
+            self.inactive_wave = e.other_wave;
+            self.bolts = e.bolts.clone();
+        }
     }
 
     fn rng_next(&self) -> f32 {
@@ -1159,7 +1486,10 @@ mod tests {
         }
         assert!(!world.state.wave_active);
         assert_eq!(world.state.crystal, before + 3);
-        assert!(world.enemies.iter().any(|enemy| enemy.boss), "boss muncul setelah gelombang");
+        assert!(
+            world.enemies.iter().any(|enemy| enemy.boss),
+            "boss muncul setelah gelombang"
+        );
     }
 
     #[test]
@@ -1354,7 +1684,7 @@ mod tests {
 
         // Simpanan di seberang sungai tanpa jembatan -> dipindah ke tepi timur.
         let trapped = SaveState {
-            px: -20.0,
+            px: RIVER_CENTER_X - 11.0,
             pz: 3.0,
             ..SaveState::default()
         };
@@ -1517,7 +1847,15 @@ mod tests {
         world.player.pos = Vec2::new(plot.x, plot.z);
         assert!(world.prompt().contains("Tanam"));
         world.player.pos = Vec2::new(PORTAL_X, PORTAL_Z);
-        assert!(world.prompt().contains("gelombang"));
+        assert!(world.prompt().contains("Abyss"));
+        world.interact();
+        assert!(world.in_abyss && world.enemies.is_empty());
+        let saved = world.save();
+        let mut loaded = World::new();
+        loaded.load(&saved);
+        assert!(loaded.in_abyss && loaded.prompt().contains("desa"));
+        loaded.interact();
+        assert!(!loaded.in_abyss && loaded.prompt().contains("Abyss"));
     }
 
     #[test]
@@ -1567,7 +1905,10 @@ mod tests {
     fn equipment_menambah_damage_serangan() {
         let mut world = World::new();
         world.inventory.add("emberfang", 1);
-        world.equipment.equip("emberfang", &mut world.inventory).unwrap();
+        world
+            .equipment
+            .equip("emberfang", &mut world.inventory)
+            .unwrap();
         assert_eq!(world.equipment.attack_bonus(), 6);
         world.spawn_slime(1.0, 0.0, false);
         world.player.pos = Vec2::new(0.0, 0.0);

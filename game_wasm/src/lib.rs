@@ -5,8 +5,10 @@
 
 mod assets;
 mod bridge;
+mod combat;
 mod depth;
 mod dungeon;
+mod expedition;
 mod gate;
 mod math;
 mod render;
@@ -29,6 +31,7 @@ use world::World;
 #[wasm_bindgen]
 pub struct GameEngine {
     world: World,
+    accumulated_time: f64,
     assets: Assets,
     canvas: Canvas,
 }
@@ -39,6 +42,7 @@ impl GameEngine {
     pub fn new() -> Self {
         let mut engine = Self {
             world: World::new(),
+            accumulated_time: 0.,
             assets: Assets::load(),
             canvas: Canvas::new(VIEW_W, VIEW_H),
         };
@@ -88,7 +92,14 @@ impl GameEngine {
     // -------------------------------------------------------------- loop
 
     pub fn update(&mut self, dt: f32) {
-        self.world.update(dt);
+        const STEP: f64 = 1.0 / 60.0;
+        if dt.is_finite() && dt > 0. {
+            self.accumulated_time += f64::from(dt.min(0.1));
+            while self.accumulated_time >= STEP {
+                self.world.update(STEP as f32);
+                self.accumulated_time -= STEP;
+            }
+        }
         self.draw();
     }
 
@@ -160,9 +171,44 @@ impl GameEngine {
             .is_ok()
     }
 
+    pub fn field_info(&self) -> String {
+        self.world.field_info().to_string()
+    }
+    pub fn dodge(&mut self) {
+        self.world.dodge();
+    }
+    pub fn travel(&mut self, index: usize) -> bool {
+        self.world.travel(index)
+    }
+    pub fn choose_crop(&mut self, index: u8) {
+        self.world.journal.crop = index.min(2);
+    }
+    pub fn mark(&mut self, x: f32, z: f32) {
+        let limit = if self.world.in_abyss {
+            world::ABYSS_LIMIT
+        } else {
+            world::WORLD_LIMIT
+        };
+        self.world.journal.marker = if x.is_finite() && z.is_finite() {
+            Some((
+                self.world.in_abyss,
+                x.clamp(-limit, limit),
+                z.clamp(-limit, limit),
+            ))
+        } else {
+            None
+        };
+    }
+    pub fn align_prism(&mut self, axis: u8, turns: i32, reflect: bool, scale: i32) -> bool {
+        self.world.solve_prism(axis, turns, reflect, scale)
+    }
     pub fn get_depth_name(&self) -> String {
         let layer = depth::layer(self.world.depth);
-        format!("{} ({})", layer.name, layer.theme)
+        if self.world.in_abyss {
+            format!("Abyss · {} ({})", layer.name, layer.theme)
+        } else {
+            "Desa".into()
+        }
     }
 
     pub fn get_ending_label(&self) -> String {
@@ -209,6 +255,7 @@ impl GameEngine {
                     "output_name": name,
                     "output_count": recipe.output_count,
                     "cost": cost,
+                    "near": self.world.near_station(recipe.station),
                     "affordable": recipe
                         .cost
                         .iter()
@@ -252,8 +299,8 @@ impl GameEngine {
                     "id": npc.id,
                     "name": npc.name,
                     "faction": npc.faction,
-                    "x": npc.x,
-                    "z": npc.z,
+                    "x": self.world.npc_pos(npc).x,
+                    "z": self.world.npc_pos(npc).y,
                     "affinity": self.world.relations.get(npc.id),
                 })
             })
@@ -379,8 +426,10 @@ impl GameEngine {
     /// Muat state dari JSON; mengembalikan `false` bila JSON tidak valid.
     pub fn load_json(&mut self, json: &str) -> bool {
         match serde_json::from_str::<SaveState>(json) {
-            Ok(state) => {
+            Ok(mut state) => {
+                state.migrate_coordinates();
                 self.world.load(&state);
+                self.accumulated_time = 0.;
                 self.world.toast("Progres dimuat dari simpanan.");
                 self.draw();
                 true
@@ -434,6 +483,22 @@ mod tests {
         assert_eq!(fresh.get_day(), 4);
         assert!((fresh.get_pos_x() - 7.0).abs() < 1e-4);
         assert!((fresh.get_pos_z() - -3.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn legacy_map_positions_scale_only_on_first_load() {
+        let mut g = GameEngine::new();
+        assert!(g.load_json(
+            r#"{"version":4,"in_abyss":true,"px":9,"pz":2,"expedition":{"marker":[false,-24,6]}}"#
+        ));
+        assert!(g.world.near_prism());
+        assert_eq!(g.world.journal.marker, Some((false, -96., 24.)));
+        let upgraded = g.save_json();
+        assert!(g.load_json(&upgraded));
+        assert!(g.world.near_prism());
+        assert_eq!(g.world.journal.marker, Some((false, -96., 24.)));
+        assert_eq!(world::ABYSS_LIMIT * 2., 112.);
+        assert_eq!(world::WORLD_LIMIT * 2., 608.);
     }
 
     #[test]

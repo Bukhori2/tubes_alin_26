@@ -7,7 +7,7 @@
 use crate::math::Vec2;
 
 /// Posisi tengah sungai pada sumbu x (membentang penuh pada sumbu z).
-pub const RIVER_CENTER_X: f32 = -9.0;
+pub const RIVER_CENTER_X: f32 = -36.0;
 /// Setengah lebar sungai (total 4.4 unit).
 pub const RIVER_HALF_WIDTH: f32 = 2.2;
 /// Kecepatan arus (unit per detik).
@@ -15,7 +15,7 @@ pub const RIVER_FLOW_SPEED: f32 = 1.8;
 /// Setelah sekian detik hanyut, item terdampar di tepi sisi pemain.
 pub const WASH_OUT_SECS: f32 = 4.0;
 /// Posisi z jembatan.
-pub const BRIDGE_Z: f32 = -2.0;
+pub const BRIDGE_Z: f32 = -8.0;
 /// Setengah panjang jembatan pada sumbu z (area yang bisa diseberangi).
 pub const BRIDGE_HALF_LENGTH: f32 = 1.6;
 
@@ -41,7 +41,7 @@ impl River {
 
     /// Apakah titik berada di dalam pita sungai.
     pub fn contains(&self, x: f32, _z: f32) -> bool {
-        (x - self.center_x).abs() <= self.half_width
+        (self.center_x - self.half_width..=self.center_x + self.half_width).contains(&x)
     }
 
     /// Apakah titik menghalangi gerak.
@@ -119,6 +119,6 @@ mod tests {
     fn tepi_mengikuti_sisi_pemain() {
         let river = River::new();
         assert!(river.bank_x(0.0) > RIVER_CENTER_X);
-        assert!(river.bank_x(-20.0) < RIVER_CENTER_X);
+        assert!(river.bank_x(RIVER_CENTER_X - 11.0) < RIVER_CENTER_X);
     }
 }
