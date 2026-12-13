@@ -77,6 +77,8 @@
 <body>
   <div id="app">
     <canvas id="game" width="320" height="180"></canvas>
+    <div id="time-tint" aria-hidden="true"></div>
+    <div id="fade" aria-hidden="true"></div>
     <div id="hud">
       <div id="hud-top-left">
         <div class="hud-panel stat-panel">
@@ -289,7 +291,6 @@
       prompt: document.getElementById('prompt'),
       promptKey: document.getElementById('prompt-key'),
       promptText: document.getElementById('prompt-text'),
-      toast: document.getElementById('toast'),
       saveBtn: document.getElementById('btn-save'),
       saveMsg: document.getElementById('save-msg'),
       autosave: document.getElementById('autosave'),
@@ -403,7 +404,6 @@
     function resetHud() {
       hud.reset();
       ui.prompt.style.display = 'none';
-      ui.toast.style.opacity = '0';
       ui.codex.hidden = true;
       setAutosave('idle');
     }
@@ -441,7 +441,10 @@
       });
 
       const day = engine.get_day();
-      if (lastDay !== null && day > lastDay) saveProgress(false, true);
+      if (lastDay !== null && day > lastDay) {
+        saveProgress(false, true);
+        hud.transition();
+      }
       lastDay = day;
 
       const prompt = engine.get_prompt();
@@ -452,9 +455,7 @@
       ui.prompt.classList.toggle('is-info', Boolean(prompt) && !keyed);
       ui.prompt.style.display = prompt ? 'flex' : 'none';
 
-      const toast = engine.get_toast();
-      ui.toast.textContent = toast;
-      ui.toast.style.opacity = toast ? '1' : '0';
+      hud.updateToast(engine.get_toast());
     }
 
     // Panel codex: isi codex_json() diformat sebagai teks sederhana.
@@ -749,7 +750,10 @@
           ui.saveMsg.dataset.state = 'ok';
           ui.saveMsg.textContent = 'Progres tersimpan.';
         }
-        if (announce) setAutosave('saved', 'Tersimpan');
+        if (announce) {
+          setAutosave('saved', 'Tersimpan');
+          hud.notify('Tersimpan', 'save');
+        }
         return true;
       } catch (error) {
         ui.saveMsg.dataset.state = 'error';

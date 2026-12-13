@@ -50,6 +50,55 @@
   image-rendering: pixelated;
 }
 
+/* Lapisan efek di atas canvas, di bawah HUD. */
+#time-tint {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: transparent;
+  transition: background-color 0.8s ease;
+}
+
+#time-tint[data-phase="Pagi"] {
+  background: rgba(242, 209, 107, 0.08);
+}
+
+#time-tint[data-phase="Siang"] {
+  background: rgba(255, 255, 255, 0);
+}
+
+#time-tint[data-phase="Sore"] {
+  background: rgba(224, 120, 60, 0.12);
+}
+
+#time-tint[data-phase="Malam"] {
+  background: rgba(20, 30, 90, 0.3);
+}
+
+#fade {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: #0b1026;
+  opacity: 0;
+}
+
+#fade.is-active {
+  animation: area-fade 0.7s ease;
+}
+
+@keyframes area-fade {
+  0% {
+    opacity: 0;
+  }
+  35% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
 #hud .icon {
   width: 16px;
   height: 16px;
@@ -122,6 +171,7 @@
 }
 
 .stat__value {
+  display: inline-block;
   color: var(--parchment);
   font-variant-numeric: tabular-nums;
 }
@@ -160,6 +210,70 @@
 
 .stat__note[hidden] {
   display: none;
+}
+
+/* Game feel: angka "pop" dan nyawa berkedip/getar saat kena damage. */
+.is-pop {
+  animation: number-pop 0.26s steps(3);
+}
+
+@keyframes number-pop {
+  50% {
+    transform: scale(1.35);
+    color: var(--gold);
+  }
+}
+
+.stat--hp.is-hurt {
+  animation: hp-shake 0.3s steps(4);
+}
+
+.stat--hp.is-hurt .stat__fill,
+.stat--hp.is-hurt .stat__icon {
+  animation: hp-blink 0.45s steps(2) 2;
+}
+
+@keyframes hp-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-2px);
+  }
+  75% {
+    transform: translateX(2px);
+  }
+}
+
+@keyframes hp-blink {
+  50% {
+    filter: brightness(2.4);
+  }
+}
+
+/* Teks melayang, mis. "+5 Koin". */
+.float-text {
+  position: fixed;
+  z-index: 5;
+  pointer-events: none;
+  color: var(--gold);
+  font-family: var(--font-ui);
+  font-size: 11px;
+  text-shadow: 0 2px 0 var(--ink);
+  white-space: nowrap;
+  animation: float-up 0.9s ease-out forwards;
+}
+
+@keyframes float-up {
+  from {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+  to {
+    opacity: 0;
+    transform: translate(-50%, -28px);
+  }
 }
 
 /* ------------------------------------------------------------------ Quest */
@@ -330,6 +444,7 @@
 }
 
 .inv-item span {
+  display: inline-block;
   min-width: 12px;
   text-align: right;
   font-variant-numeric: tabular-nums;
@@ -566,18 +681,68 @@
   border-color: var(--brown);
 }
 
+/* Tumpukan notifikasi (quest, simpan, item, pesan dunia). */
 #toast {
   position: absolute;
-  top: 24%;
+  top: 22%;
   left: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
   transform: translateX(-50%);
-  color: var(--gold);
-  font-size: 12px;
-  text-align: center;
-  text-shadow: 0 2px 0 #000;
+  pointer-events: none;
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  background: var(--panel);
+  border: 2px solid var(--brown);
+  border-left: 3px solid var(--gold);
+  box-shadow: var(--shadow-hard);
+  color: var(--parchment);
+  font-size: 10px;
   white-space: nowrap;
-  opacity: 0;
-  transition: opacity 0.25s;
+  animation: toast-in 0.22s steps(3);
+}
+
+.toast img {
+  width: 16px;
+  height: 16px;
+  image-rendering: pixelated;
+}
+
+.toast--quest {
+  border-left-color: var(--green);
+}
+
+.toast--save {
+  border-left-color: var(--cyan);
+}
+
+.toast--item {
+  border-left-color: var(--gold);
+}
+
+.toast.is-leaving {
+  animation: toast-out 0.24s steps(3) forwards;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes toast-out {
+  to {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
 }
 
 /* ------------------------------------------------------------------ panel codex & tas */
@@ -804,5 +969,20 @@
 
   .pause-controls dl {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .is-pop,
+  .stat--hp.is-hurt,
+  .stat--hp.is-hurt .stat__fill,
+  .stat--hp.is-hurt .stat__icon,
+  .toast,
+  #fade.is-active {
+    animation: none !important;
+  }
+
+  #time-tint {
+    transition: none;
   }
 }
