@@ -1,0 +1,610 @@
+/* ==========================================================================
+   Tema HUD V-Resonance
+   Satu sumber gaya untuk seluruh HUD: token warna, tipografi pixel, panel
+   9-patch, komponen StatBar/quest/waktu, dan tata letak responsif.
+   Padanan web dari Theme + StyleBoxTexture Godot.
+   ========================================================================== */
+
+:root {
+  /* Palet */
+  --ink: #16100b;
+  --ink-soft: #2a1c10;
+  --panel: rgba(23, 18, 13, 0.88);
+  --parchment: #f4ead2;
+  --muted: #c9b998;
+  --gold: #f2d16b;
+  --gold-deep: #b08a2a;
+  --brown: #7a5230;
+  --brown-dark: #4a2f1a;
+  --red: #e0556a;
+  --red-dark: #8a2a3a;
+  --green: #9ece6a;
+  --cyan: #6fe3d4;
+  --blue: #7aa2f7;
+
+  /* Tipografi */
+  --font-display: "Pixelify Sans", "Silkscreen", "Courier New", monospace;
+  --font-ui: "Silkscreen", "Pixelify Sans", "Courier New", monospace;
+
+  /* Ritme & tata letak */
+  --hud-pad: 12px;
+  --gap: 8px;
+  --radius-sm: 4px;
+  --shadow-hard: 0 2px 0 var(--ink);
+  --panel-slice: 5px;
+}
+
+/* ------------------------------------------------------------------ dasar */
+
+#hud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  font-family: var(--font-ui);
+  color: var(--parchment);
+  font-size: 10px;
+}
+
+#hud img {
+  display: block;
+  image-rendering: pixelated;
+}
+
+#hud .icon {
+  width: 16px;
+  height: 16px;
+}
+
+/* Panel 9-patch: StyleBoxTexture versi web. */
+.hud-panel {
+  border: var(--panel-slice) solid transparent;
+  border-image: url("/assets/sprites/ui_panel.png") 5 fill stretch;
+  background-color: var(--panel);
+  padding: 6px 10px;
+  image-rendering: pixelated;
+}
+
+/* ------------------------------------------------------------------ posisi */
+
+#hud-top-left {
+  position: absolute;
+  top: var(--hud-pad);
+  left: var(--hud-pad);
+  width: min(300px, 32vw);
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+
+#hud-top-right {
+  position: absolute;
+  top: var(--hud-pad);
+  right: var(--hud-pad);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--gap);
+}
+
+/* ------------------------------------------------------------------ StatBar */
+
+.stat-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.stat {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+}
+
+.stat__icon {
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+}
+
+.stat__body {
+  min-width: 0;
+}
+
+.stat__head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.stat__value {
+  color: var(--parchment);
+  font-variant-numeric: tabular-nums;
+}
+
+.stat__track {
+  height: 8px;
+  margin-top: 3px;
+  overflow: hidden;
+  background: var(--ink-soft);
+  border: 1px solid var(--brown-dark);
+  box-shadow: inset 0 1px 0 #000;
+}
+
+.stat__fill {
+  height: 100%;
+  width: 100%;
+}
+
+.stat--hp .stat__fill {
+  background: repeating-linear-gradient(90deg, var(--red) 0 6px, var(--red-dark) 6px 8px);
+}
+
+.stat--stamina .stat__fill {
+  background: repeating-linear-gradient(90deg, var(--gold) 0 6px, var(--gold-deep) 6px 8px);
+}
+
+.stat__note {
+  display: block;
+  margin-top: 2px;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 9px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.stat__note[hidden] {
+  display: none;
+}
+
+/* ------------------------------------------------------------------ Quest */
+
+.quest-card {
+  min-width: 0;
+}
+
+.quest-card__head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.quest-card__head .icon {
+  width: 14px;
+  height: 14px;
+}
+
+.quest-card__label {
+  color: var(--gold);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.quest-card__toggle {
+  margin-left: auto;
+  padding: 0 2px;
+  pointer-events: auto;
+  background: none;
+  border: 0;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.quest-card__toggle:hover {
+  color: var(--gold);
+}
+
+.quest-card__body {
+  margin-top: 4px;
+}
+
+.quest-card__title {
+  margin: 0 0 4px;
+  overflow: hidden;
+  font-size: 10px;
+  line-height: 1.3;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.quest-card__meter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.quest-card__track {
+  flex: 1;
+  height: 5px;
+  background: var(--ink-soft);
+  border: 1px solid var(--brown-dark);
+}
+
+.quest-card__fill {
+  width: 0;
+  height: 100%;
+  background: var(--green);
+  transition: width 0.3s steps(6);
+}
+
+.quest-card__count {
+  color: var(--muted);
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+}
+
+.quest-card.is-collapsed .quest-card__body {
+  display: none;
+}
+
+/* ------------------------------------------------------------------ waktu */
+
+.clock-widget {
+  position: absolute;
+  top: var(--hud-pad);
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  letter-spacing: 0.03em;
+}
+
+.clock-widget .icon {
+  width: 14px;
+  height: 14px;
+}
+
+.clock-sep {
+  color: var(--brown);
+}
+
+.clock-weather {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 2px;
+  padding-left: 6px;
+  border-left: 1px solid var(--brown-dark);
+  color: var(--muted);
+}
+
+.clock-weather .icon {
+  width: 14px;
+  height: 14px;
+}
+
+/* ------------------------------------------------------------------ inventori */
+
+.inventory {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 10px;
+}
+
+.inv-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+}
+
+.inv-item img {
+  width: 18px;
+  height: 18px;
+}
+
+.inv-item span {
+  min-width: 12px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ------------------------------------------------------------------ aksi */
+
+.hud-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.hud-button,
+#book-open.hud-button {
+  padding: 5px 8px;
+  pointer-events: auto;
+  background: var(--ink-soft);
+  border: 1px solid var(--brown);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-hard);
+  color: var(--parchment);
+  font-family: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.hud-button:hover:not(:disabled),
+#book-open.hud-button:hover:not(:disabled) {
+  border-color: var(--gold);
+  color: var(--gold);
+}
+
+.hud-button:disabled,
+#book-open.hud-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.hud-button--ghost {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  color: var(--muted);
+  text-decoration: underline dotted;
+}
+
+.save-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+#save-msg {
+  max-width: 180px;
+  color: var(--green);
+  font-size: 9px;
+  text-align: right;
+  text-shadow: 0 1px 0 #000;
+}
+
+/* ------------------------------------------------------------------ banner area */
+
+.area-banner {
+  position: absolute;
+  top: 16%;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 28px;
+  pointer-events: none;
+  text-align: center;
+  opacity: 0;
+  transform: translate(-50%, -6px);
+  transition: opacity 0.35s ease, transform 0.35s ease;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(22, 16, 11, 0.85) 20%,
+    rgba(22, 16, 11, 0.85) 80%,
+    transparent
+  );
+  border-top: 1px solid var(--gold-deep);
+  border-bottom: 1px solid var(--gold-deep);
+}
+
+.area-banner.is-visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.area-banner__kicker {
+  color: var(--muted);
+  font-size: 8px;
+  letter-spacing: 0.25em;
+  text-transform: uppercase;
+}
+
+.area-banner__name {
+  color: var(--gold);
+  font-family: var(--font-display);
+  font-size: 22px;
+  letter-spacing: 0.04em;
+  text-shadow: 0 2px 0 var(--ink);
+}
+
+.area-banner__sub {
+  color: var(--muted);
+  font-size: 9px;
+}
+
+/* ------------------------------------------------------------------ prompt & toast */
+
+#prompt {
+  position: absolute;
+  bottom: 92px;
+  left: 50%;
+  display: none;
+  padding: 6px 14px;
+  transform: translateX(-50%);
+  background: var(--panel);
+  border: 2px solid var(--gold);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-hard);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+#toast {
+  position: absolute;
+  top: 24%;
+  left: 50%;
+  transform: translateX(-50%);
+  color: var(--gold);
+  font-size: 12px;
+  text-align: center;
+  text-shadow: 0 2px 0 #000;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+
+/* ------------------------------------------------------------------ panel codex & tas */
+
+#codex,
+#inventory {
+  position: absolute;
+  top: 70px;
+  max-height: 68vh;
+  overflow: auto;
+  pointer-events: auto;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+#codex {
+  left: 50%;
+  max-width: min(92vw, 760px);
+  transform: translateX(-50%);
+}
+
+#inventory {
+  right: var(--hud-pad);
+  width: min(92vw, 340px);
+}
+
+#codex[hidden],
+#inventory[hidden] {
+  display: none;
+}
+
+#codex pre,
+#inventory pre {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+#inventory pre {
+  margin-bottom: 6px;
+}
+
+#inventory .recipe {
+  padding: 5px 0;
+  border-top: 1px dashed var(--brown);
+}
+
+#inventory .row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+#inventory button {
+  margin-top: 3px;
+  padding: 2px 8px;
+  background: var(--blue);
+  border: none;
+  border-radius: 3px;
+  color: #1a1b26;
+  font-family: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+#inventory button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* ------------------------------------------------------------------ kontrol */
+
+#controls {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  color: var(--muted);
+  font-size: 9px;
+  line-height: 1.7;
+  text-shadow: 0 1px 0 #000;
+}
+
+#controls kbd {
+  padding: 0 4px;
+  background: var(--ink-soft);
+  border: 1px solid var(--brown);
+  border-radius: 3px;
+  color: var(--parchment);
+  font-family: inherit;
+}
+
+#touch-pad {
+  pointer-events: auto;
+}
+
+#touch-pad button {
+  padding: 6px;
+  pointer-events: auto;
+  background: var(--ink-soft);
+  border: 1px solid var(--brown);
+  border-radius: var(--radius-sm);
+  color: var(--parchment);
+  font-family: inherit;
+  font-size: 10px;
+}
+
+/* ------------------------------------------------------------------ responsif */
+
+@media (max-width: 960px) {
+  :root {
+    --hud-pad: 8px;
+    --gap: 6px;
+  }
+
+  #hud-top-left {
+    width: min(260px, 40vw);
+  }
+
+  .clock-widget {
+    font-size: 9px;
+  }
+
+  .area-banner__name {
+    font-size: 18px;
+  }
+}
+
+@media (max-width: 760px) {
+  .clock-widget {
+    display: none;
+  }
+
+  #hud-top-left {
+    width: min(230px, 52vw);
+  }
+
+  #controls {
+    display: none;
+  }
+
+  .hud-button,
+  #book-open.hud-button {
+    font-size: 9px;
+  }
+}
+
+@media (max-width: 560px) {
+  #quest-card {
+    display: none;
+  }
+
+  .inventory {
+    gap: 6px;
+    padding: 4px 6px;
+  }
+
+  .inv-item img {
+    width: 14px;
+    height: 14px;
+  }
+}

@@ -5,6 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <link rel="icon" href="/assets/sprites/crystal.png">
   <title>V-Resonance · Lembah</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
   <style>
     * { box-sizing: border-box; user-select: none; }
     input { user-select: text; }
@@ -12,81 +15,13 @@
     body { font-family: 'Courier New', monospace; color: #f4ead2; }
     #app { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
     #game, #godot-screen {
-      width: min(96vw, calc(96vh * 16 / 9));
-      aspect-ratio: 16 / 9;
       image-rendering: pixelated;
       background: #11131c;
-      border: 3px solid #414868;
+      outline: 3px solid #414868;
+      outline-offset: -3px;
       border-radius: 8px;
       box-shadow: 0 10px 40px rgba(0, 0, 0, 0.55);
     }
-
-    #hud { position: fixed; inset: 0; pointer-events: none; }
-    .panel {
-      background: rgba(20, 16, 12, 0.72);
-      border: 2px solid #7a5230;
-      border-radius: 6px;
-      padding: 6px 10px;
-      box-shadow: 0 2px 0 #2a1c10;
-    }
-    #hud-top-left { position: absolute; top: 12px; left: 12px; display: flex; flex-direction: column; gap: 6px; }
-    #hud-top-right { position: absolute; top: 12px; right: 12px; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
-    #clock { font-size: 13px; letter-spacing: 0.5px; }
-    #clock b { color: #f2d16b; }
-
-    .hp-row { display: flex; align-items: center; gap: 8px; font-size: 12px; }
-    .hp-bar { width: 150px; height: 14px; border: 2px solid #7a5230; border-radius: 8px; overflow: hidden; background: #241a10; }
-    #hp-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #e0556a, #f2a65a); transition: width 0.15s; }
-
-    .inventory { display: flex; gap: 8px; }
-    .inv-item { display: flex; align-items: center; gap: 4px; font-size: 13px; }
-    .inv-item img { width: 22px; height: 22px; image-rendering: pixelated; }
-
-    .save-row { display: flex; align-items: center; gap: 8px; pointer-events: auto; }
-    #btn-save {
-      padding: 6px 10px; border-radius: 4px; border: 2px solid #7a5230;
-      background: #f2d16b; color: #2a1c10; font-weight: bold; cursor: pointer; font-family: inherit;
-    }
-    #btn-save:disabled { opacity: 0.5; cursor: not-allowed; }
-    #save-msg { font-size: 12px; color: #9ece6a; text-shadow: 0 1px 0 #000; }
-
-    #prompt {
-      position: absolute; bottom: 92px; left: 50%; transform: translateX(-50%);
-      font-size: 14px; padding: 6px 14px; display: none;
-      background: rgba(20, 16, 12, 0.85); border: 2px solid #f2d16b; border-radius: 6px;
-    }
-    #toast {
-      position: absolute; top: 22%; left: 50%; transform: translateX(-50%);
-      font-size: 16px; color: #f2d16b; text-shadow: 0 2px 0 #000;
-      opacity: 0; transition: opacity 0.25s; text-align: center; white-space: nowrap;
-    }
-    #controls {
-      position: absolute; bottom: 12px; left: 12px; font-size: 11px; color: #c9b998;
-      line-height: 1.6;
-    }
-    #controls kbd { background: #2a1c10; border: 1px solid #7a5230; border-radius: 3px; padding: 0 4px; }
-
-    #codex {
-      position: absolute; top: 70px; left: 50%; transform: translateX(-50%);
-      max-width: min(92vw, 760px); max-height: 68vh; overflow: auto;
-      pointer-events: auto; font-size: 11px; line-height: 1.45;
-    }
-    #codex[hidden] { display: none; }
-    #codex pre { margin: 0; white-space: pre-wrap; }
-
-    #inventory {
-      position: absolute; top: 70px; right: 12px; width: min(92vw, 340px); max-height: 68vh; overflow: auto;
-      pointer-events: auto; font-size: 11px; line-height: 1.5;
-    }
-    #inventory[hidden] { display: none; }
-    #inventory pre { margin: 0 0 6px; white-space: pre-wrap; }
-    #inventory .recipe { border-top: 1px dashed #7a5230; padding: 5px 0; }
-    #inventory .row { display: flex; justify-content: space-between; gap: 8px; }
-    #inventory button {
-      margin-top: 3px; background: #7aa2f7; color: #1a1b26; border: none; border-radius: 3px;
-      padding: 2px 8px; cursor: pointer; font-family: inherit; font-size: 11px;
-    }
-    #inventory button:disabled { opacity: 0.4; cursor: not-allowed; }
 
     #login-overlay {
       position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center;
@@ -135,46 +70,74 @@
     #bridge-error { min-height: 16px; margin: 10px 0 0; font-size: 12px; color: #e0556a; text-align: center; }
     #godot-screen { position:absolute; pointer-events:none; opacity:0 }
     #godot-screen.ready {opacity:1}
-    #renderer-link {color:#f6d699}
   </style>
   <link rel="stylesheet" href="./field.css">
+  <link rel="stylesheet" href="./hud.css">
 </head>
 <body>
   <div id="app">
     <canvas id="game" width="320" height="180"></canvas>
     <div id="hud">
       <div id="hud-top-left">
-        <div class="panel" id="field-status">Stamina 100</div>
-        <div class="panel" id="clock">Hari 1 · Pagi</div>
-        <div class="panel">Koin: <span id="hud-coins">0</span></div>
-        <div class="panel" id="hud-quest">Quest · -</div>
-        <div class="panel">Kedalaman: <span id="hud-depth">Root Hollow</span></div>
-        <div class="panel">
-          <div class="hp-row">
-            <span>NYAWA</span>
-            <div class="hp-bar"><div id="hp-fill"></div></div>
-            <span id="hp-text">10/10</span>
+        <div class="hud-panel stat-panel">
+          <div id="stat-stamina"></div>
+          <div id="stat-hp"></div>
+        </div>
+        <div class="hud-panel quest-card" id="quest-card">
+          <div class="quest-card__head">
+            <img class="icon" src="/assets/sprites/ui_scroll.png" alt="" />
+            <span class="quest-card__label">Quest</span>
+            <button class="quest-card__toggle" id="quest-toggle" type="button" aria-expanded="true" aria-controls="quest-body">▾</button>
+          </div>
+          <div class="quest-card__body" id="quest-body">
+            <p class="quest-card__title" id="quest-title">-</p>
+            <div class="quest-card__meter">
+              <div class="quest-card__track"><div class="quest-card__fill" id="quest-fill"></div></div>
+              <span class="quest-card__count" id="quest-count">–</span>
+            </div>
           </div>
         </div>
       </div>
+
+      <div class="hud-panel clock-widget" id="clock-widget">
+        <img class="icon" src="/assets/sprites/ui_clock.png" alt="" />
+        <span id="clock-day">Hari 1</span>
+        <span class="clock-sep">·</span>
+        <span id="clock-phase">Pagi</span>
+        <span class="clock-weather">
+          <img class="icon" id="weather-icon" src="/assets/sprites/ui_sun.png" alt="Cerah" />
+          <span id="weather-name">Cerah</span>
+        </span>
+      </div>
+
       <div id="hud-top-right">
-        <a id="renderer-link" class="panel" style="pointer-events:auto" href="?renderer=godot">Coba Godot Web</a>
-        <button id="book-open">Peta &amp; jurnal · M</button>
-        <div class="save-row">
-          <span id="save-msg"></span>
-          <button id="btn-save" disabled>💾 Simpan ke SQLite</button>
+        <div class="hud-panel inventory" id="hud-inventory">
+          <div class="inv-item" title="Koin"><img src="/assets/sprites/ui_coin.png" alt="Koin" /><span id="hud-coins">0</span></div>
+          <div class="inv-item" title="Gandum"><img src="/assets/sprites/wheat_3.png" alt="Gandum" /><span id="inv-wheat">0</span></div>
+          <div class="inv-item" title="Kristal"><img src="/assets/sprites/crystal.png" alt="Kristal" /><span id="inv-crystal">0</span></div>
+          <div class="inv-item" title="Ramuan"><img src="/assets/sprites/potion.png" alt="Ramuan" /><span id="inv-potion">1</span></div>
+          <div class="inv-item" title="Benih"><img src="/assets/sprites/wheat_0.png" alt="Benih" /><span id="inv-seeds">6</span></div>
         </div>
-        <div class="panel inventory">
-          <div class="inv-item"><img src="/assets/sprites/wheat_3.png" alt="gandum" /><span id="inv-wheat">0</span></div>
-          <div class="inv-item"><img src="/assets/sprites/crystal.png" alt="kristal" /><span id="inv-crystal">0</span></div>
-          <div class="inv-item"><img src="/assets/sprites/potion.png" alt="ramuan" /><span id="inv-potion">1</span></div>
-          <div class="inv-item"><img src="/assets/sprites/wheat_0.png" alt="benih" /><span id="inv-seeds">6</span></div>
+        <div class="hud-actions">
+          <button id="book-open" class="hud-button" type="button">Peta &amp; jurnal · M</button>
+          <div class="save-row">
+            <span id="save-msg"></span>
+            <button id="btn-save" class="hud-button" type="button" disabled>💾 Simpan ke SQLite</button>
+          </div>
+          <a id="renderer-link" class="hud-button hud-button--ghost" href="?renderer=godot">Coba Godot Web</a>
         </div>
       </div>
+
+      <div id="area-banner" class="area-banner" role="status" aria-live="polite">
+        <span class="area-banner__kicker">Memasuki</span>
+        <strong class="area-banner__name" id="area-banner-name">Desa</strong>
+        <span class="area-banner__sub" id="area-banner-sub"></span>
+      </div>
+
       <div id="prompt"></div>
       <div id="toast"></div>
-      <div id="codex" class="panel" hidden><pre id="codex-text"></pre></div>
-      <div id="inventory" class="panel" hidden>
+      <div id="codex" class="hud-panel" hidden><pre id="codex-text"></pre></div>
+      <div id="inventory" class="hud-panel" hidden>
         <pre id="inventory-text"></pre>
         <div id="recipe-list"></div>
       </div>
@@ -245,6 +208,7 @@
 
   <script type="module">
     import {setupJournal} from "./field.js";
+    import {createHud} from "./hud.js";
     import init, { GameEngine } from './pkg/game_wasm.js';
 
     const canvas = document.getElementById('game');
@@ -260,6 +224,7 @@
       if (godotHost) document.getElementById('godot-screen').hidden = !useGodot;
       rendererLink.href = useGodot ? location.pathname : '?renderer=godot';
       rendererLink.textContent = useGodot ? 'Tampilan standar' : 'Coba Godot Web';
+      fitCanvas();
     }
     rendererLink.addEventListener('click', async event => {
       if(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -270,17 +235,18 @@
     });
     if(new URLSearchParams(location.search).get('renderer') === 'godot') await selectRenderer(true);
     const ctx = canvas.getContext('2d');
+    // Skala integer agar pixel art tidak blur di resolusi apa pun.
+    function fitCanvas() {
+      const scale = Math.max(1, Math.min(8, Math.floor(Math.min(innerWidth / 320, innerHeight / 180))));
+      for (const surface of [canvas, document.getElementById('godot-screen')]) {
+        if (!surface) continue;
+        surface.style.width = `${320 * scale}px`;
+        surface.style.height = `${180 * scale}px`;
+      }
+    }
+    addEventListener('resize', fitCanvas);
+    fitCanvas();
     const ui = {
-      clock: document.getElementById('clock'),
-      hpFill: document.getElementById('hp-fill'),
-      hpText: document.getElementById('hp-text'),
-      wheat: document.getElementById('inv-wheat'),
-      crystal: document.getElementById('inv-crystal'),
-      potion: document.getElementById('inv-potion'),
-      seeds: document.getElementById('inv-seeds'),
-      coins: document.getElementById('hud-coins'),
-      quest: document.getElementById('hud-quest'),
-      depth: document.getElementById('hud-depth'),
       inventory: document.getElementById('inventory'),
       inventoryText: document.getElementById('inventory-text'),
       recipeList: document.getElementById('recipe-list'),
@@ -291,6 +257,7 @@
       codex: document.getElementById('codex'),
       codexText: document.getElementById('codex-text'),
     };
+    const hud = createHud();
     const loginOverlay = document.getElementById('login-overlay');
     const loginForm = document.getElementById('login-form');
     const loginError = document.getElementById('login-error');
@@ -377,9 +344,7 @@
     }, { passive: false });
 
     function resetHud() {
-      ui.clock.textContent = 'Hari 1 · Pagi';
-      ui.hpFill.style.width = '100%';
-      ui.hpText.textContent = '10/10';
+      hud.reset();
       ui.prompt.style.display = 'none';
       ui.toast.style.opacity = '0';
       ui.codex.hidden = true;
@@ -388,21 +353,22 @@
     function updateHud() {
       const field=JSON.parse(engine.field_info());
       const marker=field.marker;
-      let target=field.boss?' · Boss '+field.boss[0]+'/'+field.boss[1]+(field.boss[0]*2<=field.boss[1]?' · Fase II':' · Fase I'):'';
-      if(marker && marker[0]===field.abyss){const dx=marker[1]-field.x,dz=marker[2]-field.z;target+=' · ◇ '+Math.round(Math.hypot(dx,dz))+' u';}
-      document.getElementById('field-status').textContent='Stamina '+Math.floor(field.stamina)+' / 100'+target;
-      ui.clock.textContent = engine.get_clock_label();
-      const hp = Math.max(0, engine.get_hp());
-      const maxHp = engine.get_max_hp();
-      ui.hpFill.style.width = `${(hp / maxHp) * 100}%`;
-      ui.hpText.textContent = `${hp}/${maxHp}`;
-      ui.wheat.textContent = engine.get_wheat();
-      ui.crystal.textContent = engine.get_crystal();
-      ui.potion.textContent = engine.get_potion();
-      ui.seeds.textContent = engine.get_seeds();
-      ui.coins.textContent = engine.get_coins();
-      ui.quest.textContent = `Quest · ${engine.get_quest_summary()}`;
-      ui.depth.textContent = engine.get_depth_name();
+      let target=field.boss?'Boss '+field.boss[0]+'/'+field.boss[1]+(field.boss[0]*2<=field.boss[1]?' · Fase II':' · Fase I'):'';
+      if(marker && marker[0]===field.abyss){const dx=marker[1]-field.x,dz=marker[2]-field.z;target+=(target?' · ':'')+'◇ '+Math.round(Math.hypot(dx,dz))+' u';}
+      hud.update({
+        stamina: field.stamina,
+        staminaNote: target,
+        hp: Math.max(0, engine.get_hp()),
+        maxHp: engine.get_max_hp(),
+        clock: engine.get_clock_label(),
+        quest: engine.get_quest_summary(),
+        coins: engine.get_coins(),
+        wheat: engine.get_wheat(),
+        crystal: engine.get_crystal(),
+        potion: engine.get_potion(),
+        seeds: engine.get_seeds(),
+        area: engine.get_depth_name(),
+      });
 
       const prompt = engine.get_prompt();
       ui.prompt.style.display = prompt ? 'block' : 'none';
