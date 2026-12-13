@@ -112,19 +112,20 @@
 
       <div id="hud-top-right">
         <div class="hud-panel inventory" id="hud-inventory">
-          <div class="inv-item" title="Koin"><img src="/assets/sprites/ui_coin.png" alt="Koin" /><span id="hud-coins">0</span></div>
-          <div class="inv-item" title="Gandum"><img src="/assets/sprites/wheat_3.png" alt="Gandum" /><span id="inv-wheat">0</span></div>
-          <div class="inv-item" title="Kristal"><img src="/assets/sprites/crystal.png" alt="Kristal" /><span id="inv-crystal">0</span></div>
-          <div class="inv-item" title="Ramuan"><img src="/assets/sprites/potion.png" alt="Ramuan" /><span id="inv-potion">1</span></div>
-          <div class="inv-item" title="Benih"><img src="/assets/sprites/wheat_0.png" alt="Benih" /><span id="inv-seeds">6</span></div>
+          <div class="inv-item" data-tip="Koin"><img src="/assets/sprites/ui_coin.png" alt="Koin" /><span id="hud-coins">0</span></div>
+          <div class="inv-item" data-tip="Gandum"><img src="/assets/sprites/wheat_3.png" alt="Gandum" /><span id="inv-wheat">0</span></div>
+          <div class="inv-item" data-tip="Kristal"><img src="/assets/sprites/crystal.png" alt="Kristal" /><span id="inv-crystal">0</span></div>
+          <div class="inv-item" data-tip="Ramuan"><img src="/assets/sprites/potion.png" alt="Ramuan" /><span id="inv-potion">1</span></div>
+          <div class="inv-item" data-tip="Benih"><img src="/assets/sprites/wheat_0.png" alt="Benih" /><span id="inv-seeds">6</span></div>
+        </div>
+        <div class="autosave" id="autosave" data-state="idle" role="status" aria-live="polite">
+          <img src="/assets/sprites/ui_save.png" alt="" />
+          <span id="autosave-text"></span>
         </div>
         <div class="hud-actions">
           <button id="book-open" class="hud-button" type="button">Peta &amp; jurnal · M</button>
-          <div class="save-row">
-            <span id="save-msg"></span>
-            <button id="btn-save" class="hud-button" type="button" disabled>💾 Simpan ke SQLite</button>
-          </div>
-          <a id="renderer-link" class="hud-button hud-button--ghost" href="?renderer=godot">Coba Godot Web</a>
+          <button id="menu-open" class="hud-button" type="button">Menu · Esc</button>
+          <a id="renderer-link" class="hud-button hud-button--ghost" href="?renderer=godot" hidden>Coba Godot Web</a>
         </div>
       </div>
 
@@ -134,7 +135,7 @@
         <span class="area-banner__sub" id="area-banner-sub"></span>
       </div>
 
-      <div id="prompt"></div>
+      <div id="prompt" role="status" aria-live="polite"><kbd id="prompt-key" hidden>E</kbd><span id="prompt-text"></span></div>
       <div id="toast"></div>
       <div id="codex" class="hud-panel" hidden><pre id="codex-text"></pre></div>
       <div id="inventory" class="hud-panel" hidden>
@@ -142,10 +143,6 @@
         <div id="recipe-list"></div>
       </div>
       <div id="touch-pad" aria-label="Kontrol sentuh"></div>
-      <div id="controls"><kbd>Shift</kbd> dodge · <kbd>M</kbd> peta/jurnal · <kbd>I</kbd> inventori<br>
-        <kbd>WASD</kbd> gerak &nbsp; <kbd>Spasi</kbd> serang &nbsp; <kbd>E</kbd> tanam/panen/portal/jembatan &nbsp; <kbd>Q</kbd> ramuan<br />
-        <kbd>F</kbd> gema &nbsp; <kbd>T</kbd> tuning &nbsp; <kbd>C</kbd> codex &nbsp; <kbd>Drag</kbd> putar kamera &nbsp; <kbd>Scroll</kbd> zoom
-      </div>
     </div>
   </div>
 
@@ -176,7 +173,7 @@
   <div id="login-overlay">
     <div id="login-box">
       <h1>V-RESONANCE</h1>
-      <p class="sub">Rust + WebAssembly · sprite stacking<br />Login untuk memuat progres dari SQLite</p>
+      <p class="sub">Petualangan pixel di Lembah Resonansi<br />Masuk untuk memuat progres perjalananmu</p>
       <form id="login-form">
         <input id="uname" placeholder="Nama pengguna / NIM" autocomplete="username" required />
         <input id="upass" type="password" placeholder="Kata sandi" autocomplete="current-password" required />
@@ -206,6 +203,43 @@
     <p id="bridge-error"></p>
   </dialog>
 
+  <dialog id="pause-menu" aria-labelledby="pause-title">
+    <header class="pause-head">
+      <h2 id="pause-title">Jeda</h2>
+      <button id="pause-close" class="hud-button" type="button">Lanjut</button>
+    </header>
+
+    <section class="pause-save">
+      <h3>Progres</h3>
+      <div class="save-row">
+        <span id="save-msg" role="status"></span>
+        <button id="btn-save" class="hud-button" type="button" disabled>
+          <img src="/assets/sprites/ui_save.png" alt="" /> Simpan
+        </button>
+      </div>
+      <p class="pause-hint">Progres juga tersimpan otomatis di awal hari.</p>
+    </section>
+
+    <section class="pause-controls">
+      <h3>Kontrol</h3>
+      <dl>
+        <div><dt>Gerak</dt><dd><kbd>WASD</kbd> / panah</dd></div>
+        <div><dt>Serang</dt><dd><kbd>Spasi</kbd> / <kbd>J</kbd></dd></div>
+        <div><dt>Interaksi</dt><dd><kbd>E</kbd></dd></div>
+        <div><dt>Elak</dt><dd><kbd>Shift</kbd></dd></div>
+        <div><dt>Ramuan</dt><dd><kbd>Q</kbd></dd></div>
+        <div><dt>Gema</dt><dd><kbd>F</kbd></dd></div>
+        <div><dt>Tuning</dt><dd><kbd>T</kbd></dd></div>
+        <div><dt>Codex</dt><dd><kbd>C</kbd></dd></div>
+        <div><dt>Inventori</dt><dd><kbd>I</kbd></dd></div>
+        <div><dt>Peta &amp; jurnal</dt><dd><kbd>M</kbd></dd></div>
+        <div><dt>Putar kamera</dt><dd>drag mouse</dd></div>
+        <div><dt>Zoom</dt><dd>scroll</dd></div>
+        <div><dt>Menu jeda</dt><dd><kbd>Esc</kbd></dd></div>
+      </dl>
+    </section>
+  </dialog>
+
   <script type="module">
     import {setupJournal} from "./field.js";
     import {createHud} from "./hud.js";
@@ -214,7 +248,9 @@
     const canvas = document.getElementById('game');
     let display = null;
     let godotHost = null;
+    const debugMode = new URLSearchParams(location.search).has('debug');
     const rendererLink = document.getElementById('renderer-link');
+    rendererLink.hidden = !debugMode;
     async function selectRenderer(useGodot) {
       if (useGodot && !godotHost) {
         const {connectGodot} = await import('./godot-display.js');
@@ -251,9 +287,13 @@
       inventoryText: document.getElementById('inventory-text'),
       recipeList: document.getElementById('recipe-list'),
       prompt: document.getElementById('prompt'),
+      promptKey: document.getElementById('prompt-key'),
+      promptText: document.getElementById('prompt-text'),
       toast: document.getElementById('toast'),
       saveBtn: document.getElementById('btn-save'),
       saveMsg: document.getElementById('save-msg'),
+      autosave: document.getElementById('autosave'),
+      autosaveText: document.getElementById('autosave-text'),
       codex: document.getElementById('codex'),
       codexText: document.getElementById('codex-text'),
     };
@@ -265,6 +305,7 @@
     const unameInput = document.getElementById('uname');
     const upassInput = document.getElementById('upass');
     const bridgeDialog = document.getElementById('bridge-dialog');
+    const pauseDialog = document.getElementById('pause-menu');
     const bridgeForm = document.getElementById('bridge-form');
     const basisFirst = document.getElementById('basis-first');
     const basisSecond = document.getElementById('basis-second');
@@ -278,6 +319,8 @@
     let mask = 0;
     let lastTime = 0;
     let hudTimer = 0;
+    let lastDay = null;
+    let autosaveHide = 0;
 
     // Bitmask tombol: 1 atas, 2 bawah, 4 kiri, 8 kanan.
     const keys = {
@@ -299,8 +342,22 @@
       b.onlostpointercapture=()=>{if(typeof action==='number')mask &= ~action;};
       document.getElementById('touch-pad').append(b);
     }
+    function openPause(){
+      if(!engine || pauseDialog.open) return;
+      mask = 0;
+      engine.set_input(0);
+      pauseDialog.showModal();
+    }
+    document.getElementById('menu-open').addEventListener('click', openPause);
+    document.getElementById('pause-close').addEventListener('click', () => pauseDialog.close());
+
     addEventListener('keydown', (event) => {
-      if (!engine || bridgeDialog.open) return;
+      if (!engine || bridgeDialog.open || pauseDialog.open) return;
+      if (event.code === 'Escape' && !event.repeat && !journal.book.open) {
+        event.preventDefault();
+        openPause();
+        return;
+      }
       if(event.code==='KeyM' && !event.repeat){event.preventDefault();journal.open();return;}
       if(journal.book.open)return;
       if(event.code.startsWith('Shift') && !event.repeat){engine.set_input(mask);engine.dodge();return;}
@@ -348,6 +405,19 @@
       ui.prompt.style.display = 'none';
       ui.toast.style.opacity = '0';
       ui.codex.hidden = true;
+      setAutosave('idle');
+    }
+
+    function setAutosave(state, text = '') {
+      ui.autosave.dataset.state = state;
+      ui.autosaveText.textContent = text;
+      clearTimeout(autosaveHide);
+      if (state === 'saved' || state === 'error') {
+        autosaveHide = setTimeout(() => {
+          ui.autosave.dataset.state = 'idle';
+          ui.autosaveText.textContent = '';
+        }, 2200);
+      }
     }
 
     function updateHud() {
@@ -370,9 +440,17 @@
         area: engine.get_depth_name(),
       });
 
+      const day = engine.get_day();
+      if (lastDay !== null && day > lastDay) saveProgress(false, true);
+      lastDay = day;
+
       const prompt = engine.get_prompt();
-      ui.prompt.style.display = prompt ? 'block' : 'none';
-      ui.prompt.textContent = prompt;
+      const keyed = prompt.match(/^([A-Z]) · (.*)$/);
+      ui.promptKey.hidden = !keyed;
+      ui.promptKey.textContent = keyed ? keyed[1] : '';
+      ui.promptText.textContent = keyed ? keyed[2] : prompt;
+      ui.prompt.classList.toggle('is-info', Boolean(prompt) && !keyed);
+      ui.prompt.style.display = prompt ? 'flex' : 'none';
 
       const toast = engine.get_toast();
       ui.toast.textContent = toast;
@@ -558,7 +636,7 @@
       lastTime = now;
 
       engine.set_input(mask);
-      if(!journal.book.open && !bridgeDialog.open)engine.update(dt);
+      if(!journal.book.open && !bridgeDialog.open && !pauseDialog.open)engine.update(dt);
 
       const width = engine.get_view_width();
       const height = engine.get_view_height();
@@ -580,7 +658,9 @@
       animId = null;
       engine = null;
       mask = 0;
+      lastDay = null;
       if (bridgeDialog.open) bridgeDialog.close();
+      if (pauseDialog.open) pauseDialog.close();
       if(journal.book.open)journal.book.close();
       ui.saveBtn.disabled = true;
       ui.saveMsg.textContent = '';
@@ -635,18 +715,19 @@
     });
 
     let saveQueue=Promise.resolve();
-    function saveProgress(manual){
+    function saveProgress(manual, announce = manual){
       const owner=engine;
-      saveQueue=saveQueue.then(()=>owner && owner===engine ? writeProgress(manual):false);
+      saveQueue=saveQueue.then(()=>owner && owner===engine ? writeProgress(manual, announce):false);
       return saveQueue;
     }
-    async function writeProgress(manual) {
+    async function writeProgress(manual, announce = manual) {
       if (!engine) return false;
       if (manual) {
         ui.saveBtn.disabled = true;
-        ui.saveMsg.style.color = '#c9b998';
+        ui.saveMsg.dataset.state = 'pending';
         ui.saveMsg.textContent = 'Menyimpan...';
       }
+      if (announce) setAutosave('saving', 'Menyimpan...');
       try {
         const response = await fetch('/api/save', {
           method: 'POST',
@@ -659,18 +740,21 @@
         }
         if (!response.ok) {
           const data = await response.json().catch(() => ({}));
-          ui.saveMsg.style.color = '#e0556a';
+          ui.saveMsg.dataset.state = 'error';
           ui.saveMsg.textContent = data.error || 'Gagal menyimpan progres.';
+          if (announce) setAutosave('error', 'Gagal menyimpan');
           return false;
         }
         if (manual) {
-          ui.saveMsg.style.color = '#9ece6a';
-          ui.saveMsg.textContent = 'Progres tersimpan di SQLite.';
+          ui.saveMsg.dataset.state = 'ok';
+          ui.saveMsg.textContent = 'Progres tersimpan.';
         }
+        if (announce) setAutosave('saved', 'Tersimpan');
         return true;
       } catch (error) {
-        ui.saveMsg.style.color = '#e0556a';
+        ui.saveMsg.dataset.state = 'error';
         ui.saveMsg.textContent = 'Gagal terhubung ke server.';
+        if (announce) setAutosave('error', 'Gagal menyimpan');
         console.error(error);
         return false;
       } finally {

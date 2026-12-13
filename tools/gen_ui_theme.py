@@ -106,6 +106,16 @@ ICONS = {
         "bplllppb",
         ".bbbbbb.",
     ],
+    "ui_save": [
+        "bbbbbbbb",
+        "bpuuuupb",
+        "bpuuuupb",
+        "bppppppb",
+        "bppppppb",
+        "bpyyyypb",
+        "bpyyyypb",
+        "bbbbbbbb",
+    ],
 }
 
 

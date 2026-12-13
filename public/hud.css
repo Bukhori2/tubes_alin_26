@@ -96,14 +96,14 @@
 
 .stat {
   display: grid;
-  grid-template-columns: 18px minmax(0, 1fr);
+  grid-template-columns: 16px minmax(0, 1fr);
   gap: 8px;
   align-items: start;
 }
 
 .stat__icon {
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   margin-top: 1px;
 }
 
@@ -175,8 +175,8 @@
 }
 
 .quest-card__head .icon {
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
 }
 
 .quest-card__label {
@@ -260,8 +260,8 @@
 }
 
 .clock-widget .icon {
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
 }
 
 .clock-sep {
@@ -279,8 +279,8 @@
 }
 
 .clock-weather .icon {
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
 }
 
 /* ------------------------------------------------------------------ inventori */
@@ -293,6 +293,7 @@
 }
 
 .inv-item {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -300,8 +301,32 @@
 }
 
 .inv-item img {
-  width: 18px;
-  height: 18px;
+  width: 32px;
+  height: 32px;
+}
+
+/* Tooltip inventori saat hover. */
+.inv-item::after {
+  content: attr(data-tip);
+  position: absolute;
+  top: calc(100% + 7px);
+  right: 0;
+  z-index: 2;
+  padding: 3px 6px;
+  pointer-events: none;
+  background: var(--ink);
+  border: 1px solid var(--brown);
+  color: var(--parchment);
+  font-size: 9px;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translateY(-2px);
+  transition: opacity 0.15s, transform 0.15s;
+}
+
+.inv-item:hover::after {
+  opacity: 1;
+  transform: none;
 }
 
 .inv-item span {
@@ -339,6 +364,16 @@
   color: var(--gold);
 }
 
+.hud-button img {
+  width: 16px;
+  height: 16px;
+  vertical-align: -2px;
+}
+
+.hud-actions [hidden] {
+  display: none;
+}
+
 .hud-button:disabled,
 #book-open.hud-button:disabled {
   opacity: 0.5;
@@ -361,10 +396,60 @@
 
 #save-msg {
   max-width: 180px;
-  color: var(--green);
+  color: var(--muted);
   font-size: 9px;
   text-align: right;
   text-shadow: 0 1px 0 #000;
+}
+
+#save-msg[data-state="ok"] {
+  color: var(--green);
+}
+
+#save-msg[data-state="error"] {
+  color: var(--red);
+}
+
+/* Indikator simpan kecil: idle redup, menyimpan berdenyut, tersimpan hijau. */
+.autosave {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 16px;
+  color: var(--muted);
+  font-size: 9px;
+  opacity: 0.5;
+  transition: opacity 0.2s, color 0.2s;
+}
+
+.autosave img {
+  width: 16px;
+  height: 16px;
+}
+
+.autosave[data-state="saving"] {
+  color: var(--gold);
+  opacity: 1;
+}
+
+.autosave[data-state="saving"] img {
+  animation: save-pulse 0.7s steps(2) infinite;
+}
+
+.autosave[data-state="saved"] {
+  color: var(--green);
+  opacity: 1;
+}
+
+.autosave[data-state="error"] {
+  color: var(--red);
+  opacity: 1;
+}
+
+@keyframes save-pulse {
+  50% {
+    opacity: 0.35;
+  }
 }
 
 /* ------------------------------------------------------------------ banner area */
@@ -421,12 +506,15 @@
 
 /* ------------------------------------------------------------------ prompt & toast */
 
+/* Prompt kontekstual: hanya muncul saat pemain berada di area interaksi. */
 #prompt {
   position: absolute;
-  bottom: 92px;
+  bottom: 96px;
   left: 50%;
   display: none;
-  padding: 6px 14px;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
   transform: translateX(-50%);
   background: var(--panel);
   border: 2px solid var(--gold);
@@ -434,6 +522,48 @@
   box-shadow: var(--shadow-hard);
   font-size: 11px;
   white-space: nowrap;
+}
+
+#prompt::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  width: 8px;
+  height: 8px;
+  transform: translate(-50%, -5px) rotate(45deg);
+  background: var(--panel);
+  border-right: 2px solid var(--gold);
+  border-bottom: 2px solid var(--gold);
+}
+
+#prompt kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  background: var(--gold);
+  border-radius: 3px;
+  box-shadow: 0 2px 0 var(--gold-deep);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+#prompt kbd[hidden] {
+  display: none;
+}
+
+#prompt.is-info {
+  border-color: var(--brown);
+  color: var(--muted);
+}
+
+#prompt.is-info::after {
+  border-color: var(--brown);
 }
 
 #toast {
@@ -519,23 +649,91 @@
 
 /* ------------------------------------------------------------------ kontrol */
 
-#controls {
-  position: absolute;
-  bottom: 12px;
-  left: 12px;
-  color: var(--muted);
-  font-size: 9px;
-  line-height: 1.7;
-  text-shadow: 0 1px 0 #000;
+/* Menu jeda / bantuan: menyimpan daftar kontrol lengkap dan tombol simpan. */
+#pause-menu {
+  width: min(560px, calc(100vw - 32px));
+  max-height: 86vh;
+  overflow: auto;
+  padding: 18px;
+  background: var(--panel);
+  color: var(--parchment);
+  border: var(--panel-slice) solid transparent;
+  border-image: url("/assets/sprites/ui_panel.png") 5 fill stretch;
+  font-family: var(--font-ui);
 }
 
-#controls kbd {
+#pause-menu::backdrop {
+  background: rgba(6, 8, 18, 0.72);
+}
+
+.pause-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pause-head h2 {
+  margin: 0;
+  color: var(--gold);
+  font-family: var(--font-display);
+  font-size: 20px;
+  letter-spacing: 0.04em;
+}
+
+#pause-menu h3 {
+  margin: 14px 0 6px;
+  color: var(--gold);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+#pause-menu .save-row {
+  justify-content: flex-end;
+}
+
+.pause-hint {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 9px;
+}
+
+.pause-controls dl {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 18px;
+  margin: 0;
+}
+
+.pause-controls dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 3px 0;
+  border-bottom: 1px dashed var(--brown-dark);
+}
+
+.pause-controls dt {
+  color: var(--muted);
+  font-size: 9px;
+}
+
+.pause-controls dd {
+  margin: 0;
+  color: var(--parchment);
+  font-size: 9px;
+  text-align: right;
+}
+
+.pause-controls kbd {
   padding: 0 4px;
   background: var(--ink-soft);
   border: 1px solid var(--brown);
   border-radius: 3px;
   color: var(--parchment);
   font-family: inherit;
+  font-size: 9px;
 }
 
 #touch-pad {
@@ -583,10 +781,6 @@
     width: min(230px, 52vw);
   }
 
-  #controls {
-    display: none;
-  }
-
   .hud-button,
   #book-open.hud-button {
     font-size: 9px;
@@ -604,7 +798,11 @@
   }
 
   .inv-item img {
-    width: 14px;
-    height: 14px;
+    width: 16px;
+    height: 16px;
+  }
+
+  .pause-controls dl {
+    grid-template-columns: 1fr;
   }
 }
