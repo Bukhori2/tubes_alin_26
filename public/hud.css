@@ -24,6 +24,16 @@
   --green: #9ece6a;
   --cyan: #6fe3d4;
   --blue: #7aa2f7;
+  --blue-ink: #1a1b26;
+  --night: #0b1026;
+  --ink-shadow: #000;
+  --cyan-deep: #2f7a72;
+  --backdrop: rgba(6, 8, 18, 0.72);
+  --banner-ink: rgba(22, 16, 11, 0.85);
+  --tint-pagi: rgba(242, 209, 107, 0.08);
+  --tint-siang: rgba(255, 255, 255, 0);
+  --tint-sore: rgba(224, 120, 60, 0.12);
+  --tint-malam: rgba(20, 30, 90, 0.3);
 
   /* Tipografi */
   --font-display: "Pixelify Sans", "Silkscreen", "Courier New", monospace;
@@ -68,26 +78,26 @@
 }
 
 #time-tint[data-phase="Pagi"] {
-  background: rgba(242, 209, 107, 0.08);
+  background: var(--tint-pagi);
 }
 
 #time-tint[data-phase="Siang"] {
-  background: rgba(255, 255, 255, 0);
+  background: var(--tint-siang);
 }
 
 #time-tint[data-phase="Sore"] {
-  background: rgba(224, 120, 60, 0.12);
+  background: var(--tint-sore);
 }
 
 #time-tint[data-phase="Malam"] {
-  background: rgba(20, 30, 90, 0.3);
+  background: var(--tint-malam);
 }
 
 #fade {
   position: fixed;
   inset: 0;
   pointer-events: none;
-  background: #0b1026;
+  background: var(--night);
   opacity: 0;
 }
 
@@ -190,7 +200,7 @@
   overflow: hidden;
   background: var(--ink-soft);
   border: 1px solid var(--brown-dark);
-  box-shadow: inset 0 1px 0 #000;
+  box-shadow: inset 0 1px 0 var(--ink-shadow);
 }
 
 .stat__fill {
@@ -523,7 +533,7 @@
   color: var(--muted);
   font-size: 9px;
   text-align: right;
-  text-shadow: 0 1px 0 #000;
+  text-shadow: 0 1px 0 var(--ink-shadow);
 }
 
 #save-msg[data-state="ok"] {
@@ -595,8 +605,8 @@
   background: linear-gradient(
     90deg,
     transparent,
-    rgba(22, 16, 11, 0.85) 20%,
-    rgba(22, 16, 11, 0.85) 80%,
+    var(--banner-ink) 20%,
+    var(--banner-ink) 80%,
     transparent
   );
   border-top: 1px solid var(--gold-deep);
@@ -683,7 +693,7 @@
 
 #prompt kbd.is-pad {
   background: var(--cyan);
-  box-shadow: 0 2px 0 #2f7a72;
+  box-shadow: 0 2px 0 var(--cyan-deep);
 }
 
 #prompt.is-info {
@@ -815,7 +825,7 @@
   background: var(--blue);
   border: none;
   border-radius: 3px;
-  color: #1a1b26;
+  color: var(--blue-ink);
   font-family: inherit;
   font-size: 11px;
   cursor: pointer;
@@ -843,7 +853,7 @@
 }
 
 #pause-menu::backdrop {
-  background: rgba(6, 8, 18, 0.72);
+  background: var(--backdrop);
 }
 
 .pause-head {
@@ -1036,12 +1046,12 @@
 
 :root[data-contrast="high"] .stat__track,
 :root[data-contrast="high"] .quest-card__track {
-  border-color: #fff;
+  border-color: var(--parchment);
 }
 
 :root[data-contrast="high"] #game,
 :root[data-contrast="high"] #godot-screen {
-  outline-color: #fff;
+  outline-color: var(--parchment);
 }
 
 :root[data-contrast="high"] .hud-button,
@@ -1066,6 +1076,15 @@
 }
 
 /* ------------------------------------------------------------------ responsif */
+
+/* Skala besar memakan ruang tengah: ringkas widget waktu dan panel kiri. */
+:root[data-ui-scale="150"] #hud-top-left {
+  width: min(260px, 30vw);
+}
+
+:root[data-ui-scale="150"] .clock-weather span {
+  display: none;
+}
 
 @media (max-width: 960px) {
   :root {

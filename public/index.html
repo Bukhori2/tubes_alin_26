@@ -454,6 +454,7 @@
 
     function applySettings() {
       document.documentElement.style.setProperty('--ui-scale', String(settings.scale));
+      document.documentElement.dataset.uiScale = String(Math.round(settings.scale * 100));
       document.documentElement.dataset.contrast = settings.contrast ? 'high' : 'normal';
       buildKeyMap();
       renderBindings();
