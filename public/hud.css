@@ -6,6 +6,9 @@
    ========================================================================== */
 
 :root {
+  /* Skala UI (100/125/150%), diatur dari menu jeda. */
+  --ui-scale: 1;
+
   /* Palet */
   --ink: #16100b;
   --ink-soft: #2a1c10;
@@ -16,8 +19,8 @@
   --gold-deep: #b08a2a;
   --brown: #7a5230;
   --brown-dark: #4a2f1a;
-  --red: #e0556a;
-  --red-dark: #8a2a3a;
+  --red: #f07a8c; /* kontras ≥ 4.5:1 di atas panel */
+  --red-dark: #a03a4a;
   --green: #9ece6a;
   --cyan: #6fe3d4;
   --blue: #7aa2f7;
@@ -38,7 +41,12 @@
 
 #hud {
   position: fixed;
-  inset: 0;
+  top: 0;
+  left: 0;
+  /* zoom + ukuran terbalik: seluruh HUD membesar tanpa meluber keluar layar */
+  width: calc(100% / var(--ui-scale, 1));
+  height: calc(100% / var(--ui-scale, 1));
+  zoom: var(--ui-scale, 1);
   pointer-events: none;
   font-family: var(--font-ui);
   color: var(--parchment);
@@ -379,7 +387,8 @@
 }
 
 .clock-sep {
-  color: var(--brown);
+  color: var(--muted);
+  opacity: 0.7;
 }
 
 .clock-weather {
@@ -672,6 +681,11 @@
   display: none;
 }
 
+#prompt kbd.is-pad {
+  background: var(--cyan);
+  box-shadow: 0 2px 0 #2f7a72;
+}
+
 #prompt.is-info {
   border-color: var(--brown);
   color: var(--muted);
@@ -816,7 +830,7 @@
 
 /* Menu jeda / bantuan: menyimpan daftar kontrol lengkap dan tombol simpan. */
 #pause-menu {
-  width: min(560px, calc(100vw - 32px));
+  width: min(calc(560px * var(--ui-scale, 1)), calc(100vw - 32px));
   max-height: 86vh;
   overflow: auto;
   padding: 18px;
@@ -825,6 +839,7 @@
   border: var(--panel-slice) solid transparent;
   border-image: url("/assets/sprites/ui_panel.png") 5 fill stretch;
   font-family: var(--font-ui);
+  font-size: calc(10px * var(--ui-scale, 1));
 }
 
 #pause-menu::backdrop {
@@ -842,14 +857,14 @@
   margin: 0;
   color: var(--gold);
   font-family: var(--font-display);
-  font-size: 20px;
+  font-size: calc(20px * var(--ui-scale, 1));
   letter-spacing: 0.04em;
 }
 
 #pause-menu h3 {
   margin: 14px 0 6px;
   color: var(--gold);
-  font-size: 10px;
+  font-size: 1em;
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -861,7 +876,94 @@
 .pause-hint {
   margin: 6px 0 0;
   color: var(--muted);
-  font-size: 9px;
+  font-size: 0.9em;
+}
+
+/* Pengaturan: skala UI dan kontras. */
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 3px 0;
+  color: var(--muted);
+  font-size: 0.9em;
+}
+
+.segmented {
+  display: flex;
+  gap: 4px;
+}
+
+.segmented button {
+  padding: 3px 7px;
+  background: var(--ink-soft);
+  border: 1px solid var(--brown);
+  border-radius: 3px;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.9em;
+  cursor: pointer;
+}
+
+.segmented button.is-active {
+  background: var(--gold);
+  border-color: var(--gold);
+  color: var(--ink);
+}
+
+#opt-contrast {
+  width: 14px;
+  height: 14px;
+  accent-color: var(--gold);
+}
+
+/* Remap tombol: aksi · gamepad · keyboard. */
+.binding-head,
+.binding-row {
+  display: grid;
+  grid-template-columns: 1fr 64px 84px;
+  gap: 8px;
+  align-items: center;
+}
+
+.binding-head {
+  margin-bottom: 4px;
+  color: var(--muted);
+  font-size: 0.8em;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.binding-row {
+  padding: 2px 0;
+  border-bottom: 1px dashed var(--brown-dark);
+  font-size: 0.9em;
+}
+
+.binding-pad {
+  color: var(--cyan);
+  text-align: center;
+}
+
+.binding-key {
+  padding: 3px 6px;
+  background: var(--ink-soft);
+  border: 1px solid var(--brown);
+  border-radius: 3px;
+  color: var(--parchment);
+  font: inherit;
+  font-size: 0.9em;
+  cursor: pointer;
+}
+
+.binding-key:hover {
+  border-color: var(--gold);
+  color: var(--gold);
+}
+
+#binding-reset {
+  margin-top: 8px;
 }
 
 .pause-controls dl {
@@ -881,13 +983,13 @@
 
 .pause-controls dt {
   color: var(--muted);
-  font-size: 9px;
+  font-size: 0.9em;
 }
 
 .pause-controls dd {
   margin: 0;
   color: var(--parchment);
-  font-size: 9px;
+  font-size: 0.9em;
   text-align: right;
 }
 
@@ -898,7 +1000,54 @@
   border-radius: 3px;
   color: var(--parchment);
   font-family: inherit;
-  font-size: 9px;
+  font-size: 0.9em;
+}
+
+/* Fokus keyboard yang jelas untuk kontrol menu. */
+#pause-menu button:focus-visible,
+#pause-menu input:focus-visible,
+.hud-button:focus-visible,
+#book-open:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+/* Mode kontras tinggi: palet dinaikkan dan panel dibuat opak. */
+:root[data-contrast="high"] {
+  --panel: rgba(5, 5, 8, 0.97);
+  --muted: #f2e8d0;
+  --parchment: #ffffff;
+  --gold: #ffe36b;
+  --brown: #e0c08a;
+  --brown-dark: #a07a40;
+  --green: #b6ff8a;
+  --red: #ff8a9c;
+  --red-dark: #b03a4a;
+  --cyan: #9ffcf1;
+  --blue: #a8c4ff;
+}
+
+:root[data-contrast="high"] #hud .hud-panel,
+:root[data-contrast="high"] #pause-menu {
+  background: var(--panel);
+  border: 2px solid var(--gold);
+  border-image: none;
+}
+
+:root[data-contrast="high"] .stat__track,
+:root[data-contrast="high"] .quest-card__track {
+  border-color: #fff;
+}
+
+:root[data-contrast="high"] #game,
+:root[data-contrast="high"] #godot-screen {
+  outline-color: #fff;
+}
+
+:root[data-contrast="high"] .hud-button,
+:root[data-contrast="high"] .toast,
+:root[data-contrast="high"] .binding-key {
+  border-color: var(--gold);
 }
 
 #touch-pad {

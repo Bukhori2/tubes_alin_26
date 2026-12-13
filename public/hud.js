@@ -60,7 +60,8 @@ function floatText(anchor, text) {
   node.textContent = text;
   node.style.left = `${rect.left + rect.width / 2}px`;
   node.style.top = `${rect.bottom + 2}px`;
-  document.getElementById('hud').append(node);
+  // Di luar #hud agar koordinat viewport tidak ikut terkena zoom skala UI.
+  document.body.append(node);
   node.addEventListener('animationend', () => node.remove());
 }
 

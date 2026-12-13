@@ -222,22 +222,36 @@
       <p class="pause-hint">Progres juga tersimpan otomatis di awal hari.</p>
     </section>
 
+    <section class="pause-settings">
+      <h3>Pengaturan</h3>
+      <div class="setting-row">
+        <span>Skala UI</span>
+        <div class="segmented" role="group" aria-label="Skala UI">
+          <button type="button" data-scale="1">100%</button>
+          <button type="button" data-scale="1.25">125%</button>
+          <button type="button" data-scale="1.5">150%</button>
+        </div>
+      </div>
+      <label class="setting-row">
+        <span>Kontras tinggi</span>
+        <input id="opt-contrast" type="checkbox" />
+      </label>
+    </section>
+
+    <section class="pause-bindings">
+      <h3>Tombol</h3>
+      <div class="binding-head"><span>Aksi</span><span>Gamepad</span><span>Keyboard</span></div>
+      <div id="binding-list"></div>
+      <button id="binding-reset" class="hud-button" type="button">Kembalikan default</button>
+    </section>
+
     <section class="pause-controls">
-      <h3>Kontrol</h3>
+      <h3>Kamera &amp; menu</h3>
       <dl>
-        <div><dt>Gerak</dt><dd><kbd>WASD</kbd> / panah</dd></div>
-        <div><dt>Serang</dt><dd><kbd>Spasi</kbd> / <kbd>J</kbd></dd></div>
-        <div><dt>Interaksi</dt><dd><kbd>E</kbd></dd></div>
-        <div><dt>Elak</dt><dd><kbd>Shift</kbd></dd></div>
-        <div><dt>Ramuan</dt><dd><kbd>Q</kbd></dd></div>
-        <div><dt>Gema</dt><dd><kbd>F</kbd></dd></div>
-        <div><dt>Tuning</dt><dd><kbd>T</kbd></dd></div>
-        <div><dt>Codex</dt><dd><kbd>C</kbd></dd></div>
-        <div><dt>Inventori</dt><dd><kbd>I</kbd></dd></div>
-        <div><dt>Peta &amp; jurnal</dt><dd><kbd>M</kbd></dd></div>
-        <div><dt>Putar kamera</dt><dd>drag mouse</dd></div>
-        <div><dt>Zoom</dt><dd>scroll</dd></div>
-        <div><dt>Menu jeda</dt><dd><kbd>Esc</kbd></dd></div>
+        <div><dt>Putar kamera</dt><dd>drag mouse · stick kanan</dd></div>
+        <div><dt>Zoom</dt><dd>scroll · stick kanan</dd></div>
+        <div><dt>Menu jeda</dt><dd><kbd>Esc</kbd> · Start</dd></div>
+        <div><dt>Sentuh</dt><dd>tombol di layar</dd></div>
       </dl>
     </section>
   </dialog>
@@ -317,35 +331,255 @@
     let engine = null;
     let wasm = null;
     let animId = null;
-    let mask = 0;
+    let keyMask = 0;
+    let padMask = 0;
+    let touchMask = 0;
     let lastTime = 0;
     let hudTimer = 0;
     let lastDay = null;
     let autosaveHide = 0;
+    let padIndex = null;
+    const padPrev = new Set();
 
-    // Bitmask tombol: 1 atas, 2 bawah, 4 kiri, 8 kanan.
-    const keys = {
-      ArrowUp: 1, KeyW: 1,
-      ArrowDown: 2, KeyS: 2,
-      ArrowLeft: 4, KeyA: 4,
-      ArrowRight: 8, KeyD: 8,
+    // ---------------------------------------------------------------- pengaturan
+    const SETTINGS_KEY = 'v_resonance_settings_v1';
+    const DEFAULT_BINDINGS = {
+      up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD',
+      attack: 'Space', interact: 'KeyE', dodge: 'ShiftLeft',
+      potion: 'KeyQ', echo: 'KeyF', tune: 'KeyT',
+      codex: 'KeyC', inventory: 'KeyI', journal: 'KeyM',
     };
+    const ACTION_LABELS = {
+      up: 'Gerak atas', down: 'Gerak bawah', left: 'Gerak kiri', right: 'Gerak kanan',
+      attack: 'Serang', interact: 'Interaksi', dodge: 'Elak', potion: 'Ramuan',
+      echo: 'Gema', tune: 'Tuning', codex: 'Codex', inventory: 'Inventori', journal: 'Peta & jurnal',
+    };
+    const MOVE_BITS = { up: 1, down: 2, left: 4, right: 8 };
+    const KEY_ALIASES = {
+      ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
+      ShiftRight: 'dodge', KeyJ: 'attack',
+    };
+    const KEY_LABELS = {
+      Space: 'Spasi', ShiftLeft: 'Shift', ShiftRight: 'Shift',
+      ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→',
+      Escape: 'Esc', Enter: 'Enter', Backspace: '⌫', Tab: 'Tab',
+    };
+    const PAD_ACTIONS = { 0: 'interact', 1: 'dodge', 2: 'attack', 3: 'potion', 4: 'journal', 5: 'inventory', 6: 'echo', 7: 'tune', 8: 'codex', 9: 'pause' };
+    const PAD_LABELS = {
+      up: 'D-pad', down: 'D-pad', left: 'D-pad', right: 'D-pad',
+      interact: 'A', dodge: 'B', attack: 'X', potion: 'Y',
+      journal: 'LB', inventory: 'RB', echo: 'LT', tune: 'RT', codex: 'Back', pause: 'Start',
+    };
+    const PROMPT_ACTIONS = { E: 'interact', M: 'journal', T: 'tune' };
 
-    const journal=setupJournal(()=>engine,()=>{mask=0;});
-    function interact(){
-      if(engine.near_bridge()&&!engine.bridge_open())openBridgeDialog();
-      else if(JSON.parse(engine.field_info()).nearPrism)journal.open();
+    function loadSettings() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
+        return {
+          scale: [1, 1.25, 1.5].includes(raw.scale) ? raw.scale : 1,
+          contrast: Boolean(raw.contrast),
+          bindings: { ...DEFAULT_BINDINGS, ...(raw.bindings || {}) },
+        };
+      } catch {
+        return { scale: 1, contrast: false, bindings: { ...DEFAULT_BINDINGS } };
+      }
+    }
+    const settings = loadSettings();
+    let keys = {};
+    let capturing = null;
+
+    function saveSettings() {
+      try {
+        localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+      } catch {
+        // Penyimpanan lokal tidak tersedia - pengaturan berlaku sesi ini saja.
+      }
+    }
+
+    function buildKeyMap() {
+      keys = {};
+      for (const [action, code] of Object.entries(settings.bindings)) {
+        if (MOVE_BITS[action]) keys[code] = MOVE_BITS[action];
+      }
+      // Panah tetap berfungsi sebagai alias gerak.
+      keys.ArrowUp = 1;
+      keys.ArrowDown = 2;
+      keys.ArrowLeft = 4;
+      keys.ArrowRight = 8;
+    }
+
+    function actionFor(code) {
+      for (const [action, bound] of Object.entries(settings.bindings)) {
+        if (bound === code) return action;
+      }
+      return KEY_ALIASES[code] || null;
+    }
+
+    function keyLabel(code) {
+      if (!code) return '—';
+      if (KEY_LABELS[code]) return KEY_LABELS[code];
+      if (code.startsWith('Key')) return code.slice(3);
+      if (code.startsWith('Digit')) return code.slice(5);
+      if (code.startsWith('Numpad')) return `Num ${code.slice(6)}`;
+      return code;
+    }
+
+    function setInputMode(mode) {
+      document.documentElement.dataset.input = mode;
+    }
+
+    function renderBindings() {
+      const list = document.getElementById('binding-list');
+      list.replaceChildren();
+      for (const [action, label] of Object.entries(ACTION_LABELS)) {
+        const row = document.createElement('div');
+        row.className = 'binding-row';
+        const name = document.createElement('span');
+        name.textContent = label;
+        const pad = document.createElement('span');
+        pad.className = 'binding-pad';
+        pad.textContent = PAD_LABELS[action] || '—';
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'binding-key';
+        button.textContent = capturing === action ? 'Tekan...' : keyLabel(settings.bindings[action]);
+        button.addEventListener('click', () => {
+          capturing = action;
+          renderBindings();
+        });
+        row.append(name, pad, button);
+        list.append(row);
+      }
+    }
+
+    function applySettings() {
+      document.documentElement.style.setProperty('--ui-scale', String(settings.scale));
+      document.documentElement.dataset.contrast = settings.contrast ? 'high' : 'normal';
+      buildKeyMap();
+      renderBindings();
+      for (const button of document.querySelectorAll('[data-scale]')) {
+        button.classList.toggle('is-active', Number(button.dataset.scale) === settings.scale);
+      }
+      const contrast = document.getElementById('opt-contrast');
+      if (contrast) contrast.checked = settings.contrast;
+    }
+
+    // Tangkap tombol baru saat mode remap aktif; berjalan sebelum handler game.
+    addEventListener('keydown', (event) => {
+      if (!capturing) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (event.code !== 'Escape') {
+        // Tukar posisi bila tombol sudah dipakai aksi lain.
+        const previous = settings.bindings[capturing];
+        for (const [action, code] of Object.entries(settings.bindings)) {
+          if (code === event.code && action !== capturing) settings.bindings[action] = previous;
+        }
+        settings.bindings[capturing] = event.code;
+      }
+      capturing = null;
+      saveSettings();
+      applySettings();
+    }, true);
+
+    for (const button of document.querySelectorAll('[data-scale]')) {
+      button.addEventListener('click', () => {
+        settings.scale = Number(button.dataset.scale);
+        saveSettings();
+        applySettings();
+      });
+    }
+    document.getElementById('opt-contrast').addEventListener('change', (event) => {
+      settings.contrast = event.target.checked;
+      saveSettings();
+      applySettings();
+    });
+    document.getElementById('binding-reset').addEventListener('click', () => {
+      settings.bindings = { ...DEFAULT_BINDINGS };
+      saveSettings();
+      applySettings();
+    });
+    applySettings();
+
+    // ---------------------------------------------------------------- input
+    const currentMask = () => keyMask | padMask | touchMask;
+
+    function clearMask() {
+      keyMask = 0;
+      padMask = 0;
+      touchMask = 0;
+    }
+
+    const journal = setupJournal(() => engine, () => { clearMask(); });
+
+    function interact() {
+      if (engine.near_bridge() && !engine.bridge_open()) openBridgeDialog();
+      else if (JSON.parse(engine.field_info()).nearPrism) journal.open();
       else engine.interact();
     }
-    for(const [label,action] of Object.entries({'↑':1,'↓':2,'←':4,'→':8,'Serang':()=>engine.attack(),'Elak':()=>engine.dodge(),'Aksi':interact,'Ramuan':()=>engine.use_potion(),'Tas':toggleInventory,'Gema':()=>engine.explore(),'Tuning':()=>engine.tune(),'Codex':toggleCodex,'Putar kiri':()=>engine.rotate_camera(-0.2),'Putar kanan':()=>engine.rotate_camera(0.2),'Zoom +':()=>engine.zoom_camera(0.1),'Zoom −':()=>engine.zoom_camera(-0.1)})){
-      const b=document.createElement('button');b.textContent=label;
-      b.onpointerdown=e=>{if(!engine)return;e.preventDefault();b.setPointerCapture(e.pointerId);if(typeof action==='number')mask|=action;else action();};
-      b.onlostpointercapture=()=>{if(typeof action==='number')mask &= ~action;};
+
+    // Satu pintu aksi untuk keyboard, gamepad, dan tombol sentuh.
+    function runAction(action) {
+      if (!engine) return;
+      switch (action) {
+        case 'attack':
+          engine.set_input(currentMask());
+          engine.attack();
+          beep(300, 0.05);
+          break;
+        case 'interact':
+          interact();
+          beep(520, 0.06, 'triangle');
+          break;
+        case 'dodge':
+          engine.set_input(currentMask());
+          engine.dodge();
+          break;
+        case 'potion':
+          engine.use_potion();
+          beep(760, 0.1, 'sine');
+          break;
+        case 'echo':
+          engine.explore();
+          beep(620, 0.08, 'triangle');
+          break;
+        case 'tune':
+          engine.tune();
+          beep(440, 0.08);
+          break;
+        case 'codex':
+          toggleCodex();
+          beep(500, 0.05);
+          break;
+        case 'inventory':
+          toggleInventory();
+          beep(540, 0.05);
+          break;
+        case 'journal':
+          journal.open();
+          break;
+      }
+    }
+
+    for (const [label, action] of Object.entries({ '↑': 1, '↓': 2, '←': 4, '→': 8, 'Serang': () => runAction('attack'), 'Elak': () => runAction('dodge'), 'Aksi': interact, 'Ramuan': () => runAction('potion'), 'Tas': toggleInventory, 'Gema': () => runAction('echo'), 'Tuning': () => runAction('tune'), 'Codex': toggleCodex, 'Putar kiri': () => engine.rotate_camera(-0.2), 'Putar kanan': () => engine.rotate_camera(0.2), 'Zoom +': () => engine.zoom_camera(0.1), 'Zoom −': () => engine.zoom_camera(-0.1) })) {
+      const b = document.createElement('button');
+      b.textContent = label;
+      b.onpointerdown = (e) => {
+        if (!engine) return;
+        e.preventDefault();
+        b.setPointerCapture(e.pointerId);
+        if (typeof action === 'number') touchMask |= action;
+        else action();
+      };
+      b.onlostpointercapture = () => {
+        if (typeof action === 'number') touchMask &= ~action;
+      };
       document.getElementById('touch-pad').append(b);
     }
-    function openPause(){
-      if(!engine || pauseDialog.open) return;
-      mask = 0;
+
+    function openPause() {
+      if (!engine || pauseDialog.open) return;
+      clearMask();
       engine.set_input(0);
       pauseDialog.showModal();
     }
@@ -353,37 +587,95 @@
     document.getElementById('pause-close').addEventListener('click', () => pauseDialog.close());
 
     addEventListener('keydown', (event) => {
+      setInputMode('keyboard');
       if (!engine || bridgeDialog.open || pauseDialog.open) return;
       if (event.code === 'Escape' && !event.repeat && !journal.book.open) {
         event.preventDefault();
         openPause();
         return;
       }
-      if(event.code==='KeyM' && !event.repeat){event.preventDefault();journal.open();return;}
-      if(journal.book.open)return;
-      if(event.code.startsWith('Shift') && !event.repeat){engine.set_input(mask);engine.dodge();return;}
-      if (keys[event.code]) {
+      const action = actionFor(event.code);
+      if (action === 'journal' && !event.repeat) {
         event.preventDefault();
-        mask |= keys[event.code];
+        journal.open();
+        return;
       }
-      if (event.code === 'Space' || event.code === 'KeyJ') {
+      if (journal.book.open) return;
+      const bit = keys[event.code];
+      if (bit) {
         event.preventDefault();
-        engine.set_input(mask);engine.attack();
-        beep(300, 0.05);
+        keyMask |= bit;
       }
-      if (event.code === 'KeyE' && !event.repeat) {
-        interact(); beep(520,0.06,'triangle');
-      }
-      if (event.code === 'KeyQ') { engine.use_potion(); beep(760, 0.1, 'sine'); }
-      if (event.code === 'KeyF') { engine.explore(); beep(620, 0.08, 'triangle'); }
-      if (event.code === 'KeyT') { engine.tune(); beep(440, 0.08); }
-      if (event.code === 'KeyC') { toggleCodex(); beep(500, 0.05); }
-      if (event.code === 'KeyI') { toggleInventory(); beep(540, 0.05); }
+      if (!action) return;
+      // Interaksi dan elak hanya sekali per tekan; aksi lain mengikuti key repeat
+      // seperti perilaku sebelumnya.
+      if ((action === 'interact' || action === 'dodge') && event.repeat) return;
+      if (action === 'attack') event.preventDefault();
+      runAction(action);
     });
     addEventListener('keyup', (event) => {
-      if (keys[event.code]) mask &= ~keys[event.code];
+      const bit = keys[event.code];
+      if (bit) keyMask &= ~bit;
     });
-    addEventListener('blur', () => { mask = 0; });
+    addEventListener('blur', () => { clearMask(); });
+
+    // ---------------------------------------------------------------- gamepad
+    addEventListener('gamepadconnected', (event) => {
+      padIndex = event.gamepad.index;
+      setInputMode('gamepad');
+    });
+    addEventListener('gamepaddisconnected', (event) => {
+      if (padIndex === event.gamepad.index) {
+        padIndex = null;
+        padMask = 0;
+        padPrev.clear();
+      }
+      setInputMode('keyboard');
+    });
+    for (const pad of navigator.getGamepads?.() ?? []) {
+      if (pad) {
+        padIndex = pad.index;
+        setInputMode('gamepad');
+        break;
+      }
+    }
+
+    function pollGamepad() {
+      if (padIndex === null || !navigator.getGamepads || !engine) return;
+      const pad = navigator.getGamepads()[padIndex];
+      if (!pad) {
+        padMask = 0;
+        return;
+      }
+      const blocked = pauseDialog.open || bridgeDialog.open || journal.book.open;
+      let bits = 0;
+      if (!blocked) {
+        const ax = pad.axes[0] ?? 0;
+        const ay = pad.axes[1] ?? 0;
+        if (ay < -0.45 || pad.buttons[12]?.pressed) bits |= 1;
+        if (ay > 0.45 || pad.buttons[13]?.pressed) bits |= 2;
+        if (ax < -0.45 || pad.buttons[14]?.pressed) bits |= 4;
+        if (ax > 0.45 || pad.buttons[15]?.pressed) bits |= 8;
+        const camX = pad.axes[2] ?? 0;
+        const camY = pad.axes[3] ?? 0;
+        if (Math.abs(camX) > 0.2) engine.rotate_camera(camX * 0.03);
+        if (Math.abs(camY) > 0.2) engine.zoom_camera(-camY * 0.01);
+      }
+      padMask = bits;
+      for (const [index, action] of Object.entries(PAD_ACTIONS)) {
+        const pressed = Boolean(pad.buttons[index]?.pressed);
+        if (pressed && !padPrev.has(index)) {
+          if (action === 'pause') {
+            if (pauseDialog.open) pauseDialog.close();
+            else if (!journal.book.open && !bridgeDialog.open) openPause();
+          } else if (!blocked) {
+            runAction(action);
+          }
+        }
+        if (pressed) padPrev.add(index);
+        else padPrev.delete(index);
+      }
+    }
 
     // Kamera: drag memutar, scroll memperbesar.
     let dragging = false;
@@ -449,8 +741,12 @@
 
       const prompt = engine.get_prompt();
       const keyed = prompt.match(/^([A-Z]) · (.*)$/);
+      const key = keyed ? keyed[1] : '';
+      const pad = key ? PAD_LABELS[PROMPT_ACTIONS[key]] : '';
+      const usePad = Boolean(pad) && document.documentElement.dataset.input === 'gamepad';
       ui.promptKey.hidden = !keyed;
-      ui.promptKey.textContent = keyed ? keyed[1] : '';
+      ui.promptKey.textContent = usePad ? pad : key;
+      ui.promptKey.classList.toggle('is-pad', usePad);
       ui.promptText.textContent = keyed ? keyed[2] : prompt;
       ui.prompt.classList.toggle('is-info', Boolean(prompt) && !keyed);
       ui.prompt.style.display = prompt ? 'flex' : 'none';
@@ -636,7 +932,8 @@
       const dt = Math.min((now - lastTime) / 1000, 0.05);
       lastTime = now;
 
-      engine.set_input(mask);
+      pollGamepad();
+      engine.set_input(currentMask());
       if(!journal.book.open && !bridgeDialog.open && !pauseDialog.open)engine.update(dt);
 
       const width = engine.get_view_width();
@@ -658,7 +955,7 @@
       if (animId !== null) cancelAnimationFrame(animId);
       animId = null;
       engine = null;
-      mask = 0;
+      clearMask();
       lastDay = null;
       if (bridgeDialog.open) bridgeDialog.close();
       if (pauseDialog.open) pauseDialog.close();
