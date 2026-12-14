@@ -41,8 +41,8 @@ pub struct SaveState {
     pub crystal: i32,
     pub potion: i32,
     pub day: u32,
-    pub time_of_day: f32,
-    /// Indeks state cuaca (0 Cerah, 1 Hujan, 2 Badai); format lama default 0.
+    pub time_of_day: f64,
+    /// Indeks state cuaca (0 Cerah, 1 Hujan, 2 Badai, 3 Salju, 4 Angin); format lama default 0.
     pub weather: u8,
     /// Jembatan Resonansi sudah terbangun?
     pub bridge_open: bool,
@@ -76,7 +76,7 @@ impl Default for SaveState {
             crystal: 0,
             potion: 1,
             day: 1,
-            time_of_day: 0.3,
+            time_of_day: 0.25,
             weather: 0,
             bridge_open: false,
             px: 0.0,

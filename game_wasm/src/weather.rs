@@ -1,4 +1,4 @@
-//! Cuaca lembah sebagai rantai Markov tiga state: Cerah → Hujan → Badai.
+//! Cuaca lembah sebagai rantai Markov lima keadaan.
 //!
 //! Matriks transisi bergantung pada `care` (kualitas perawatan kebun):
 //! `P(care) = (1 - 0.5·care)·P_base + 0.5·care·Q`. Kombinasi konveks dua
@@ -6,17 +6,23 @@
 
 use linalg::{MarkovChain, Matrix};
 
-pub const WEATHER_COUNT: usize = 3;
+pub const WEATHER_COUNT: usize = 5;
 
-/// Nama state sesuai urutan indeks 0, 1, 2.
-pub const WEATHER_NAMES: [&str; WEATHER_COUNT] = ["Cerah", "Hujan", "Badai"];
+/// Nama state sesuai urutan indeks simpanan.
+pub const WEATHER_NAMES: [&str; WEATHER_COUNT] =
+    ["Cerah", "Hujan", "Hujan petir", "Salju", "Berangin"];
 
 /// Matriks dasar saat `care = 0`.
-const BASE: [[f64; WEATHER_COUNT]; WEATHER_COUNT] =
-    [[0.70, 0.25, 0.05], [0.40, 0.45, 0.15], [0.35, 0.40, 0.25]];
+const BASE: [[f64; WEATHER_COUNT]; WEATHER_COUNT] = [
+    [0.36, 0.22, 0.09, 0.12, 0.21],
+    [0.29, 0.24, 0.24, 0.09, 0.14],
+    [0.23, 0.40, 0.07, 0.08, 0.22],
+    [0.30, 0.10, 0.05, 0.30, 0.25],
+    [0.30, 0.21, 0.14, 0.16, 0.19],
+];
 
 /// Baris tujuan saat perawatan tinggi (`care = 1`).
-const CARED: [f64; WEATHER_COUNT] = [0.80, 0.15, 0.05];
+const CARED: [f64; WEATHER_COUNT] = [0.58, 0.18, 0.04, 0.08, 0.12];
 
 /// State cuaca.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -24,6 +30,8 @@ pub enum WeatherState {
     Cerah,
     Hujan,
     Badai,
+    Salju,
+    Angin,
 }
 
 impl WeatherState {
@@ -32,7 +40,9 @@ impl WeatherState {
         match index {
             0 => Self::Cerah,
             1 => Self::Hujan,
-            _ => Self::Badai,
+            2 => Self::Badai,
+            3 => Self::Salju,
+            _ => Self::Angin,
         }
     }
 
@@ -41,6 +51,8 @@ impl WeatherState {
             Self::Cerah => 0,
             Self::Hujan => 1,
             Self::Badai => 2,
+            Self::Salju => 3,
+            Self::Angin => 4,
         }
     }
 
@@ -100,7 +112,7 @@ impl Weather {
                     .collect()
             })
             .collect();
-        Matrix::from_rows(&rows).expect("matriks cuaca 3x3 selalu valid")
+        Matrix::from_rows(&rows).expect("matriks cuaca 5x5 selalu valid")
     }
 
     /// Satu langkah cuaca: sampling baris state saat ini dengan `u ∈ [0, 1)`
@@ -138,6 +150,8 @@ impl Weather {
             WeatherState::Cerah => 1.0,
             WeatherState::Hujan => 1.25,
             WeatherState::Badai => 0.5,
+            WeatherState::Salju => 0.8,
+            WeatherState::Angin => 1.0,
         }
     }
 }
@@ -199,14 +213,14 @@ mod tests {
 
     #[test]
     fn advance_memilih_state_sesuai_batas_kumulatif() {
-        // care = 0, state Cerah: baris [0.70, 0.25, 0.05].
         let cases = [
-            (0.0, 0),
-            (0.69, 0),
-            (0.71, 1),
-            (0.94, 1),
-            (0.96, 2),
-            (0.999, 2),
+            (0., 0),
+            (0.35, 0),
+            (0.37, 1),
+            (0.59, 2),
+            (0.68, 3),
+            (0.80, 4),
+            (0.999, 4),
         ];
         for (u, expected) in cases {
             let mut weather = Weather::new();

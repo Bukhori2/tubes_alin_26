@@ -23,6 +23,15 @@
       box-shadow: 0 10px 40px rgba(0, 0, 0, 0.55);
     }
 
+    #tour {
+      position:fixed;bottom:10px;left:50%;transform:translateX(-50%);z-index:4;
+      display:flex;align-items:center;gap:8px;max-width:98vw;padding:7px 10px;
+      border:1px solid #967241;border-radius:9px;background:#191510f0;color:#ffe6a4;
+      font:600 13px system-ui;white-space:nowrap
+    }
+    #tour select {min-width:0;padding:5px 6px;border-radius:5px;background:#30271f;color:#fff3d6;border:1px solid #816544;font:inherit}
+    @media(max-width:590px){#tour{width:96vw;gap:3px}#tour span{display:none}}
+    @media(pointer:coarse){#tour{bottom:108px}}
     #login-overlay {
       position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center;
       background: radial-gradient(circle at 50% 35%, #1d2440, #0b1026 70%);
@@ -153,6 +162,7 @@
   <div class="book-grid"><section><h3 id="map-title">Peta desa</h3>
     <canvas id="atlas" width="420" height="420" aria-label="Peta dunia, utara di atas. Klik untuk menandai."></canvas>
     <p>▲ Pemain · ◇ Penanda · Utara di atas</p>
+    <p id="door-hint">Titik putih menandai pintu. Tekan E di ambang untuk masuk atau keluar.</p>
     <label>Tandai lokasi <select id="landmark"></select></label>
     <button id="set-marker">Tandai</button> <button id="clear-marker">Hapus</button>
   </section><section><h3>Pesanan ekspedisi</h3><p id="contract"></p>
@@ -246,9 +256,12 @@
     </section>
 
     <section class="pause-controls">
+      <h3>Waktu dan cuaca</h3>
+      <p>Sehari berlangsung 24 menit bermain. Pagi pukul 06.00, malam pukul 18.00. Cuaca di desa diundi tiap 3 jam dunia.</p>
       <h3>Kamera &amp; menu</h3>
       <dl>
-        <div><dt>Putar kamera</dt><dd>drag mouse · stick kanan</dd></div>
+        <div><dt>Serang ke arah kursor</dt><dd>Klik kiri</dd></div>
+        <div><dt>Putar kamera</dt><dd>seret tombol kanan · stick kanan</dd></div>
         <div><dt>Zoom</dt><dd>scroll · stick kanan</dd></div>
         <div><dt>Menu jeda</dt><dd><kbd>Esc</kbd> · Start</dd></div>
         <div><dt>Sentuh</dt><dd>tombol di layar</dd></div>
@@ -261,6 +274,10 @@
     import {createHud} from "./hud.js";
     import init, { GameEngine } from './pkg/game_wasm.js';
 
+    const trial = new URLSearchParams(location.search).get('latihan') === 'lumi';
+    const tour = new URLSearchParams(location.search).get('tur') === 'desa';
+    const preview = tour || trial;
+    let waitingForInput = trial && !tour;
     const canvas = document.getElementById('game');
     let display = null;
     let godotHost = null;
@@ -524,6 +541,7 @@
       if (!engine) return;
       switch (action) {
         case 'attack':
+          waitingForInput = false;
           engine.set_input(currentMask());
           engine.attack();
           beep(300, 0.05);
@@ -588,6 +606,7 @@
     document.getElementById('pause-close').addEventListener('click', () => pauseDialog.close());
 
     addEventListener('keydown', (event) => {
+      if (event.target.closest?.('#tour')) return;
       setInputMode('keyboard');
       if (!engine || bridgeDialog.open || pauseDialog.open) return;
       if (event.code === 'Escape' && !event.repeat && !journal.book.open) {
@@ -681,7 +700,21 @@
     // Kamera: drag memutar, scroll memperbesar.
     let dragging = false;
     let lastX = 0;
-    canvas.addEventListener('pointerdown', (event) => { dragging = true; lastX = event.clientX; });
+    canvas.addEventListener('contextmenu', event => event.preventDefault());
+    canvas.addEventListener('pointercancel', () => { dragging = false; });
+    canvas.addEventListener('pointerdown', event => {
+      if (!engine || document.querySelector('dialog[open]')) return;
+      if (event.button === 0 && event.pointerType === 'mouse') {
+        const box = canvas.getBoundingClientRect();
+        const x = (event.clientX - box.left) * canvas.width / box.width;
+        const y = (event.clientY - box.top) * canvas.height / box.height;
+        waitingForInput = false;
+        if (engine.attack_at(x, y)) beep(300, 0.05);
+        return;
+      }
+      dragging = event.button === 2 || event.pointerType === 'touch';
+      lastX = event.clientX;
+    });
     addEventListener('pointerup', () => { dragging = false; });
     addEventListener('pointermove', (event) => {
       if (!dragging || !engine) return;
@@ -733,6 +766,13 @@
         area: engine.get_depth_name(),
       });
 
+      const storm = engine.storm_cycle();
+      if (storm >= 0 && previousStorm >= 0 && previousStorm < 2.7 && storm >= 2.7
+          && audioCtx?.state === 'running') {
+        beep(68, 1.45, 'sine', 0.055);
+        beep(49, 1.9, 'triangle', 0.038);
+      }
+      previousStorm = storm;
       const day = engine.get_day();
       if (lastDay !== null && day > lastDay) {
         saveProgress(false, true);
@@ -752,7 +792,8 @@
       ui.prompt.classList.toggle('is-info', Boolean(prompt) && !keyed);
       ui.prompt.style.display = prompt ? 'flex' : 'none';
 
-      hud.updateToast(engine.get_toast());
+      const toast = engine.get_toast();
+      hud.updateToast(tour && toast === 'Progres dimuat dari simpanan.' ? '' : toast);
     }
 
     // Panel codex: isi codex_json() diformat sebagai teks sederhana.
@@ -768,7 +809,8 @@
       const data = JSON.parse(json);
       const lines = [];
       lines.push(`CUACA: ${data.weather.state}`);
-      lines.push('Matriks transisi:');
+      lines.push('Cerah / Hujan / Hujan petir / Salju / Berangin');
+      lines.push('Matriks transisi setiap 3 jam:');
       lines.push(formatMatrix(data.weather.matrix));
       lines.push(`Stasioner: ${data.weather.stationary.map((v) => v.toFixed(3)).join('  ')}`);
       lines.push('');
@@ -801,6 +843,7 @@
     }
 
     // SFX prosedural kecil (WebAudio) - tanpa aset suara eksternal.
+    let previousStorm = -1;
     let audioCtx = null;
     function beep(freq, dur = 0.08, type = 'square', gain = 0.03) {
       try {
@@ -929,13 +972,15 @@
       bridgeDialog.close();
     });
 
+    document.addEventListener('visibilitychange', () => { lastTime = performance.now(); clearMask(); });
     function loop(now) {
-      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      const dt = Math.max(0, (now - lastTime) / 1000);
       lastTime = now;
 
       pollGamepad();
       engine.set_input(currentMask());
-      if(!journal.book.open && !bridgeDialog.open && !pauseDialog.open)engine.update(dt);
+      if (currentMask()) waitingForInput = false;
+      if (!document.hidden && !waitingForInput && !journal.book.open && !bridgeDialog.open && !pauseDialog.open) engine.update(dt);
 
       const width = engine.get_view_width();
       const height = engine.get_view_height();
@@ -971,14 +1016,14 @@
 
     async function boot(session) {
       if (!wasm) wasm = await init();
-      engine = new GameEngine();
+      engine = trial && !tour ? GameEngine.lumi_trial() : new GameEngine();
       if (session.state_json && session.state_json !== '{}') {
         if(!engine.load_json(session.state_json))throw new Error('Simpanan tidak dapat dibaca.');
       }
       loginOverlay.style.display = 'none';
       loginError.textContent = '';
-      ui.saveBtn.disabled = false;
-      ui.saveMsg.textContent = '';
+      ui.saveBtn.disabled = preview;
+      ui.saveMsg.textContent = preview ? 'Pratinjau tanpa simpan' : '';
       lastTime = performance.now();
       hudTimer = 1;
       if (animId === null) animId = requestAnimationFrame(loop);
@@ -1015,6 +1060,7 @@
 
     let saveQueue=Promise.resolve();
     function saveProgress(manual, announce = manual){
+      if (preview) return Promise.resolve(false);
       const owner=engine;
       saveQueue=saveQueue.then(()=>owner && owner===engine ? writeProgress(manual, announce):false);
       return saveQueue;
@@ -1069,10 +1115,26 @@
 
     // Simpan terakhir saat halaman ditutup (best effort).
     addEventListener('beforeunload', () => {
-      if (!engine) return;
+      if (!engine || preview) return;
       const blob = new Blob([JSON.stringify({ state_json: engine.save_json() })], { type: 'application/json' });
       navigator.sendBeacon('/api/save', blob);
     });
+    if (tour) {
+      document.title = 'Tur desa · V-Resonance';
+      loginForm.style.display = 'none';
+      loginError.textContent = 'Menyiapkan tur…';
+      boot({}).then(async () => {
+        const {startTour} = await import('./tour.js');
+        startTour(engine,clearMask);
+      }).catch(error => {loginOverlay.style.display='flex';loginError.textContent=error.message;});
+    } else if (trial) {
+      document.title = 'Latihan Lumi · V-Resonance';
+      loginForm.hidden = true;
+      loginForm.style.display = 'none';
+      loginError.textContent = 'Memuat latihan Lumi…';
+      boot({}).then(() => hud.notify('Latihan tanpa simpan · Klik kiri atau Spasi', 'save'))
+        .catch(error => { loginError.textContent = error.message; });
+    }
   </script>
 </body>
 </html>
