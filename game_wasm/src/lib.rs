@@ -4,12 +4,16 @@
 //! hanya meneruskan input, membaca framebuffer, dan memperbarui HUD DOM.
 
 mod assets;
+mod atmosphere;
 mod bridge;
 mod combat;
 mod depth;
 mod dungeon;
 mod expedition;
 mod gate;
+mod interior;
+mod landscape;
+mod lumi;
 mod math;
 mod render;
 mod river;
@@ -85,6 +89,27 @@ impl GameEngine {
         self.world.attack();
     }
 
+    pub fn lumi_trial() -> Self {
+        let mut game = Self::new();
+        game.world.prepare_lumi_trial();
+        game.draw();
+        game
+    }
+
+    pub fn attack_at(&mut self, x: f32, y: f32) -> bool {
+        if !x.is_finite() || !y.is_finite() {
+            return false;
+        }
+        let cam = render::Camera {
+            focus: self.world.player.pos,
+            yaw: self.world.cam_yaw,
+            zoom: self.world.zoom,
+        };
+        let (wx, wz) = cam.unproject(x, y);
+        let aim = math::Vec2::new(wx, wz).sub(cam.focus).normalize_or_zero();
+        self.world.begin_attack(aim)
+    }
+
     pub fn use_potion(&mut self) {
         self.world.use_potion();
     }
@@ -94,6 +119,11 @@ impl GameEngine {
     pub fn update(&mut self, dt: f32) {
         const STEP: f64 = 1.0 / 60.0;
         if dt.is_finite() && dt > 0. {
+            // Keep the clock in real time even on slow frames; cap physics catch-up.
+            if dt > 0.1 {
+                self.world
+                    .advance_time((f64::from(dt) - 0.1) / world::DAY_LENGTH);
+            }
             self.accumulated_time += f64::from(dt.min(0.1));
             while self.accumulated_time >= STEP {
                 self.world.update(STEP as f32);
@@ -171,6 +201,18 @@ impl GameEngine {
             .is_ok()
     }
 
+    pub fn landscape_json(&self) -> String {
+        serde_json::json!({"stops":landscape::stops(&self.world),
+            "paths":landscape::routes(self.world.depth),"link":landscape::LINK})
+        .to_string()
+    }
+
+    pub fn entrances_json(&self) -> String {
+        let doors: Vec<_> = interior::buildings(self.world.journal.clinic)
+            .map(|h| (h.name, h.door.x, h.door.y))
+            .collect();
+        serde_json::to_string(&doors).unwrap_or_default()
+    }
     pub fn field_info(&self) -> String {
         self.world.field_info().to_string()
     }
@@ -203,6 +245,14 @@ impl GameEngine {
         self.world.solve_prism(axis, turns, reflect, scale)
     }
     pub fn get_depth_name(&self) -> String {
+        if let Some(h) = self.world.room() {
+            return h.name.to_string();
+        }
+        for &(name, x, z) in landscape::stops(&self.world) {
+            if self.world.player.pos.distance_to(math::Vec2::new(x, z)) < 11. {
+                return name.into();
+            }
+        }
         let layer = depth::layer(self.world.depth);
         if self.world.in_abyss {
             format!("Abyss · {} ({})", layer.name, layer.theme)
@@ -310,6 +360,17 @@ impl GameEngine {
 
     pub fn get_day(&self) -> u32 {
         self.world.state.day
+    }
+
+    pub fn storm_cycle(&self) -> f32 {
+        if !self.world.in_abyss
+            && self.world.journal.visit.is_none()
+            && self.world.weather.state() == weather::WeatherState::Badai
+        {
+            self.world.elapsed.rem_euclid(11.7)
+        } else {
+            -1.
+        }
     }
 
     pub fn get_clock_label(&self) -> String {

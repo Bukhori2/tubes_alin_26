@@ -12,9 +12,26 @@ export function setupJournal(getEngine,onOpen){
       state.roads.forEach(r=>rect(...r,'#ad946f'));rect(state.river[0],0,state.river[1],limit,'#5092ae');
       if(state.bridge)rect(state.river[0],state.river[2],state.river[1]+0.6,1.2,'#e5bf8e');
     }
+    if(abyss){
+      ctx.strokeStyle='#918295';ctx.lineWidth=3;
+      for(const route of [...state.layout.paths,state.layout.link]){
+        ctx.beginPath();route.forEach(([a,b],i)=>ctx[i?'lineTo':'moveTo'](pos(a),pos(b)));ctx.stroke();
+      }
+    }
     ctx.font='bold 13px system-ui';ctx.textBaseline='middle';
     points.forEach(([name,px,pz],i)=>{
       const xx=pos(px), yy=pos(pz);
+      if(state.layout.stops.some(([t])=>t===name)){
+        ctx.fillStyle='#99f5d4';ctx.fillRect(xx-3,yy-3,6,6);
+        const tag=abyss?name:String(i+1);
+        ctx.fillText(tag, Math.min(xx+5,414-ctx.measureText(tag).width),yy+11);
+        return;
+      }
+      if(!abyss && i>=13){
+        ctx.fillStyle='#ffead1';
+        ctx.fillRect(xx-1.5,yy-1.5,3,3);
+        return;
+      }
       ctx.fillStyle='#f7d18d';ctx.fillRect(xx-3,yy-3,6,6);
       const label=abyss?name:String(i+1);
       ctx.fillText(label,xx+5,yy-6);
@@ -36,10 +53,17 @@ export function setupJournal(getEngine,onOpen){
     return x===state.target.x && y===state.target.y;
   }
   function refresh(){
-    state=info();const npcs=JSON.parse(getEngine().get_npcs_json());
+    state=info();state.layout=JSON.parse(getEngine().landscape_json());const npcs=JSON.parse(getEngine().get_npcs_json());
     points=state.abyss?['Pulang','Altar','Prisma','Gerbang'].map((name,i)=>[name,...state.abyssSites[i]]):
       [...state.sites.map(s=>[s[0],s[2],s[3]]),['Portal Abyss',...state.portal],['Kebun',...state.farm],['Jembatan',state.river[0],state.river[2]],...npcs.map(n=>[n.name,n.x,n.z])];
-    el('map-title').textContent=state.abyss?'Peta Abyss':'Peta desa';
+    points.push(...state.layout.stops);
+    if(!state.abyss){
+      for(const [name,x,z] of JSON.parse(getEngine().entrances_json())){
+        points.push([name+' ('+x+', '+z+')',x,z]);
+      }
+    }
+    el('map-title').textContent=state.room || (state.abyss?'Peta Abyss':'Peta desa');
+    el('door-hint').hidden=state.abyss;
     el('contract').textContent=state.contract+(!state.bridge && !state.abyss?' Jembatan: susun basis di tepi timur sungai untuk mencapai portal.':'');
     const select=el('landmark'),previous=select.selectedIndex;select.replaceChildren();
     points.forEach(([name],i)=>select.add(new Option((i+1)+' · '+name,i)));select.selectedIndex=Math.max(0,previous);
@@ -48,7 +72,7 @@ export function setupJournal(getEngine,onOpen){
     else{
       state.sites.forEach(([name,service],i)=>{
         const p=document.createElement('p');p.textContent=(i+1)+'. '+name+' · '+service;districts.append(p);
-        const b=document.createElement('button');b.textContent=state.visited[i]?'Pergi ke '+name:'Kunjungi untuk membuka';b.disabled=!state.visited[i];
+        const b=document.createElement('button');b.textContent=state.visited[i]?'Pergi ke '+name:'Kunjungi untuk membuka';b.disabled=!!state.room || !state.visited[i];
         b.onclick=()=>{if(getEngine().travel(i)){book.close();}else el('book-feedback').textContent=getEngine().get_toast();};districts.append(b);
       });
       const p=document.createElement('p');p.textContent='Mira: kebun saat malam, kios saat siang. Toran: Bengkel Utara saat malam, pondok saat siang. Pilih nama di daftar penanda untuk melihat posisi mereka. Jelly untuk crafting diperoleh dari slime, kristal dari prisma, dan gandum dari kebun.';districts.append(p);

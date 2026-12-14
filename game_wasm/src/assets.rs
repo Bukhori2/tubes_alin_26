@@ -39,9 +39,7 @@ impl Animation {
 }
 
 pub struct Assets {
-    pub player_idle: Sprite,
-    pub player_walk1: Sprite,
-    pub player_walk2: Sprite,
+    pub lumi: crate::lumi::Lumi,
     pub slime_idle: Sprite,
     pub slime_hop: Sprite,
     pub market_stall: Sprite,
@@ -60,7 +58,7 @@ pub struct Assets {
     pub depth_life: [Animation; 5],
     pub meadow: Sprite,
     pub tree: Sprite,
-    pub house: Sprite,
+    pub village: std::collections::HashMap<&'static str, Sprite>,
     pub portal: Sprite,
     pub crystal: Sprite,
     pub herb: [Sprite; 4],
@@ -71,9 +69,7 @@ pub struct Assets {
 impl Assets {
     pub fn load() -> Self {
         Self {
-            player_idle: png_asset!("player_idle.png"),
-            player_walk1: png_asset!("player_walk1.png"),
-            player_walk2: png_asset!("player_walk2.png"),
+            lumi: crate::lumi::Lumi::load(),
             slime_idle: png_asset!("slime_idle.png"),
             slime_hop: png_asset!("slime_hop.png"),
             market_stall: png_asset!("market_stall.png"),
@@ -141,7 +137,7 @@ impl Assets {
             ],
             meadow: png_asset!("meadow.png"),
             tree: png_asset!("tree.png"),
-            house: png_asset!("house.png"),
+            village: include!("village_assets.rs").into_iter().collect(),
             portal: png_asset!("portal.png"),
             crystal: png_asset!("crystal.png"),
             herb: [

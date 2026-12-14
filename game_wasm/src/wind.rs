@@ -45,6 +45,8 @@ impl Wind {
             WeatherState::Cerah => 0.2,
             WeatherState::Hujan => 0.6,
             WeatherState::Badai => 1.0,
+            WeatherState::Salju => 0.32,
+            WeatherState::Angin => 0.94,
         };
     }
 

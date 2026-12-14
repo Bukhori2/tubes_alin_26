@@ -23,7 +23,7 @@ use crate::weather::Weather;
 use crate::wind::Wind;
 
 pub const WORLD_LIMIT: f32 = 304.0;
-pub const DAY_LENGTH: f32 = 120.0;
+pub const DAY_LENGTH: f64 = 1440.0;
 
 pub const ABYSS_LIMIT: f32 = 56.0;
 pub const ABYSS_EXIT_Z: f32 = 40.0;
@@ -35,7 +35,7 @@ pub const HOUSE_Z: f32 = -32.0;
 
 pub const TREE_SPOTS: [(f32, f32); 10] = [
     (-80.0, -56.0),
-    (-96.0, 32.0),
+    (-108.0, 33.0),
     (-8.0, -72.0),
     (64.0, 40.0),
     (88.0, -16.0),
@@ -49,7 +49,8 @@ pub const TREE_SPOTS: [(f32, f32); 10] = [
 pub const PLOT_COUNT: usize = 6;
 pub const PLAYER_SPEED: f32 = 7.0;
 pub const ATTACK_RANGE: f32 = 3.2;
-pub const ATTACK_CD: f32 = 0.45;
+pub const ATTACK_CD: f32 = 0.60;
+pub const IMPACT_AT: f32 = 0.27;
 pub const ATTACK_DAMAGE: i32 = 2;
 pub const CHASE_RANGE: f32 = 10.0;
 pub const CHASE_SPEED: f32 = 2.4;
@@ -62,9 +63,6 @@ pub const INTERACT_PORTAL_RANGE: f32 = 3.0;
 pub const MAX_ENEMIES: usize = 6;
 pub const ZOOM_MIN: f32 = 0.6;
 pub const ZOOM_MAX: f32 = 2.2;
-
-/// Waktu dunia yang dihabiskan per langkah penelusuran gema (fraksi hari).
-pub const STEP_TIME_COST: f32 = 0.002;
 
 /// Jarak maksimum ke Meja Tuning (di rumah) agar tombol T berfungsi.
 pub const TUNE_RANGE: f32 = 3.5;
@@ -96,7 +94,7 @@ pub struct GameState {
     pub crystal: i32,
     pub potion: i32,
     pub day: u32,
-    pub time_of_day: f32,
+    pub time_of_day: f64,
     pub wave_active: bool,
 }
 
@@ -212,7 +210,7 @@ impl World {
                 crystal: 0,
                 potion: 1,
                 day: 1,
-                time_of_day: 0.3,
+                time_of_day: 0.25,
                 wave_active: false,
             },
             player: Player {
@@ -269,13 +267,13 @@ impl World {
     }
 
     pub fn rotate_camera(&mut self, delta: f32) {
-        if delta.is_finite() {
+        if self.journal.visit.is_none() && delta.is_finite() {
             self.cam_yaw = (self.cam_yaw + delta).rem_euclid(std::f32::consts::TAU);
         }
     }
 
     pub fn zoom_camera(&mut self, delta: f32) {
-        if delta.is_finite() {
+        if self.journal.visit.is_none() && delta.is_finite() {
             self.zoom = (self.zoom + delta).clamp(ZOOM_MIN, ZOOM_MAX);
         }
     }
@@ -301,6 +299,9 @@ impl World {
             screen.x += 1.0;
         }
         let screen = screen.normalize_or_zero();
+        if self.journal.visit.is_some() {
+            return screen;
+        }
         if screen.norm() < 1e-6 {
             return Vec2::ZERO;
         }
@@ -313,47 +314,49 @@ impl World {
 
     // ------------------------------------------------------------- waktu dunia
 
-    /// Kecerahan siang 0.15..1.0 berdasarkan jam dunia.
     pub fn light(&self) -> f32 {
-        (1.0 - (self.state.time_of_day - 0.45).abs() * 2.4).max(0.15)
+        if self.in_abyss {
+            return 1.;
+        }
+        let sun = ((self.state.time_of_day - 0.25) * std::f64::consts::TAU).sin() as f32;
+        let t = ((sun + 0.32) / 0.82).clamp(0., 1.);
+        0.42 + 0.58 * t * t * (3. - 2. * t)
     }
 
     pub fn time_label(&self) -> &'static str {
-        let t = self.state.time_of_day;
-        if t < 0.22 || t >= 0.8 {
-            "Malam"
-        } else if t < 0.4 {
-            "Pagi"
-        } else if t < 0.55 {
-            "Siang"
-        } else {
-            "Sore"
+        match (self.state.time_of_day * 24.) as u8 {
+            6..=9 => "Pagi",
+            10..=14 => "Siang",
+            15..=17 => "Sore",
+            _ => "Malam",
         }
     }
 
     pub fn clock_label(&self) -> String {
+        let minutes = (self.state.time_of_day * 1440.) as u32;
         format!(
-            "Hari {} · {} · {}",
+            "Hari {} · {} · {} · {:02}:{:02}",
             self.state.day,
             self.time_label(),
-            self.weather.state().name()
+            self.weather.state().name(),
+            minutes / 60,
+            minutes % 60
         )
     }
 
-    /// Majukan jam dunia sebesar `fraction` hari; cuaca maju tiap pergantian hari.
-    fn advance_time(&mut self, fraction: f32) {
-        if !fraction.is_finite() || fraction <= 0.0 {
+    // Eight forecasts per day. Count crossed boundaries, including midnight.
+    pub(crate) fn advance_time(&mut self, fraction: f64) {
+        if !fraction.is_finite() || fraction <= 0. {
             return;
         }
-        self.state.time_of_day += fraction;
-        let days = self.state.time_of_day.floor();
-        if days > 0.0 {
-            self.state.time_of_day -= days;
-            self.state.day += days as u32;
-            for _ in 0..(days as u32).min(100) {
-                let u = self.rng_next();
-                self.weather.advance(u);
-            }
+        let prev = self.state.time_of_day;
+        let next = prev + fraction;
+        let changes = (next * 8.).floor() - (prev * 8.).floor();
+        self.state.day = self.state.day.saturating_add(next.floor() as u32);
+        self.state.time_of_day = next.fract();
+        for _ in 0..(changes as usize).min(100) {
+            let u = self.rng_next();
+            self.weather.advance(u);
         }
     }
 
@@ -382,21 +385,38 @@ impl World {
         let dt = dt.min(0.1);
         self.elapsed += dt;
 
-        // Waktu dunia (dan cuaca saat hari berganti).
+        // Waktu dunia (dan cuaca setiap tiga jam).
         self.weather.set_care(self.garden_care());
-        self.advance_time(dt / DAY_LENGTH);
+        self.advance_time(dt as f64 / DAY_LENGTH);
 
         // Angin mengikuti cuaca dan berputar pelan.
         self.wind.update(dt, self.weather.state());
 
         // Cooldown pemain dan efek.
-        self.player.attack_cd = (self.player.attack_cd - dt).max(0.0);
+        self.advance_attack(dt);
         self.player.invuln = (self.player.invuln - dt).max(0.0);
         self.attack_flash = (self.attack_flash - dt * 5.0).max(0.0);
         if self.toast_timer > 0.0 {
             self.toast_timer -= dt;
         }
 
+        // Pertumbuhan tanaman, dipercepat/diperlambat cuaca.
+        let growth = self.weather.growth_multiplier();
+        for (i, plot) in self.plots.iter_mut().enumerate() {
+            if !plot.planted || plot.stage >= 3 {
+                continue;
+            }
+            plot.timer += dt * growth * [1., 1.4, 0.75][self.journal.planted[i].min(2) as usize];
+            if plot.timer >= GROW_STAGE_SECS {
+                plot.timer = 0.0;
+                plot.stage += 1;
+            }
+        }
+
+        if self.journal.visit.is_some() {
+            self.walk_inside(dt);
+            return;
+        }
         let limit = if self.in_abyss {
             ABYSS_LIMIT
         } else {
@@ -435,7 +455,7 @@ impl World {
         } else {
             self.drift = Vec2::ZERO;
         }
-        if move_dir.norm() > 0. && self.dash_left <= 0. {
+        if move_dir.norm() > 0. && self.dash_left <= 0. && self.player.attack_cd <= 0. {
             self.journal.facing = move_dir;
         }
         let mut step = velocity.scale(dt);
@@ -463,19 +483,6 @@ impl World {
             }
             self.player.pos = next.clamped(-limit, limit);
             self.player.anim_timer += dt;
-        }
-
-        // Pertumbuhan tanaman, dipercepat/diperlambat cuaca.
-        let growth = self.weather.growth_multiplier();
-        for (i, plot) in self.plots.iter_mut().enumerate() {
-            if !plot.planted || plot.stage >= 3 {
-                continue;
-            }
-            plot.timer += dt * growth * [1., 1.4, 0.75][self.journal.planted[i].min(2) as usize];
-            if plot.timer >= GROW_STAGE_SECS {
-                plot.timer = 0.0;
-                plot.stage += 1;
-            }
         }
 
         // Musuh: kejar pemain bila dekat, selain itu berkeliaran.
@@ -529,18 +536,14 @@ impl World {
         }
 
         // Spawn malam hari di sekitar portal.
-        let light = self.light();
+        let night = self.time_label() == "Malam";
         self.spawn_timer -= dt;
-        if !self.in_abyss
-            && light < 0.35
-            && self.spawn_timer <= 0.0
-            && self.enemies.len() < MAX_ENEMIES
-        {
+        if !self.in_abyss && night && self.spawn_timer <= 0.0 && self.enemies.len() < MAX_ENEMIES {
             self.spawn_timer = 5.0;
             let ox = (self.rng_next() - 0.5) * 14.0;
             let oz = (self.rng_next() - 0.5) * 14.0;
             self.spawn_slime(PORTAL_X + ox, PORTAL_Z + oz, false);
-        } else if light >= 0.35 {
+        } else if !night {
             self.spawn_timer = self.spawn_timer.max(2.0);
         }
 
@@ -580,6 +583,7 @@ impl World {
         self.bolts.clear();
         self.drift = Vec2::ZERO;
         self.dash_left = 0.;
+        self.player.attack_cd = 0.;
         self.in_abyss = !self.in_abyss;
         self.player.pos = if self.in_abyss {
             Vec2::new(0.0, ABYSS_EXIT_Z - 1.5)
@@ -590,6 +594,17 @@ impl World {
     }
 
     pub fn interact(&mut self) {
+        if let Some(note) = self.trail_note() {
+            self.toast(note);
+            return;
+        }
+        if self.at_memorial() {
+            self.toast("Taman Kenangan · Untuk para perintis Lembah Resonansi.");
+            return;
+        }
+        if self.use_room() {
+            return;
+        }
         if self.in_abyss {
             if self.player.pos.distance_to(crate::expedition::ARCH) < 2. {
                 if self.journal.prism[self.depth] {
@@ -727,6 +742,9 @@ impl World {
 
     /// Apakah pemain cukup dekat dengan stasiun tertentu?
     pub fn near_station(&self, station: Station) -> bool {
+        if self.journal.visit.is_some() {
+            return false;
+        }
         if self.in_abyss {
             return false;
         }
@@ -881,14 +899,27 @@ impl World {
     }
 
     pub fn attack(&mut self) {
-        if self.player.attack_cd > 0.0 {
-            return;
+        self.begin_attack(self.input_direction());
+    }
+
+    pub fn begin_attack(&mut self, aim: Vec2) -> bool {
+        if self.journal.visit.is_some() || self.player.attack_cd > 0. {
+            return false;
         }
-        let aim = self.input_direction();
         if aim.norm() > 0. {
             self.journal.facing = aim;
         }
         self.player.attack_cd = ATTACK_CD;
+        true
+    }
+
+    pub(crate) fn advance_attack(&mut self, dt: f32) {
+        let before = self.player.attack_cd;
+        self.player.attack_cd = (before - dt).max(0.);
+        let threshold = ATTACK_CD - IMPACT_AT;
+        if before <= threshold || self.player.attack_cd > threshold {
+            return;
+        }
         self.attack_flash = 1.0;
         let player_pos = self.player.pos;
         let damage = ATTACK_DAMAGE + self.equipment.attack_bonus();
@@ -971,9 +1002,12 @@ impl World {
 
     /// Telusuri gema di portal (tombol F): satu jalan acak ruang penyerap.
     ///
-    /// Menghabiskan waktu dunia sebanding jumlah langkah; Tangga memberi
+    /// Tangga memberi
     /// +2 kristal, Jebakan -2 HP (tidak mematikan), Pulang tanpa efek.
     pub fn explore(&mut self) {
+        if self.journal.visit.is_some() {
+            return;
+        }
         if self.in_abyss
             || Vec2::new(PORTAL_X, PORTAL_Z).distance_to(self.player.pos) >= INTERACT_PORTAL_RANGE
         {
@@ -981,7 +1015,7 @@ impl World {
             return;
         }
         let outcome = self.dungeon.simulate(&mut || self.rng_next());
-        self.advance_time(outcome.steps as f32 * STEP_TIME_COST);
+
         let place = STATE_NAMES[outcome.end];
         match outcome.end {
             STATE_STAIRS => {
@@ -1005,6 +1039,9 @@ impl World {
     /// Setel Meja Tuning di dekat rumah (tombol T): target acak dibulatkan
     /// -3..=3, lalu kombinasi bahan terbaik dihitung otomatis.
     pub fn tune(&mut self) {
+        if self.journal.visit.is_some() {
+            return;
+        }
         if self.in_abyss {
             return;
         }
@@ -1047,6 +1084,14 @@ impl World {
             self.spawn_slime(angle.cos() * 4.0, ABYSS_ALTAR_Z + angle.sin() * 4.0, true);
         }
         self.toast("Gelombang kedalaman dimulai!");
+    }
+
+    pub(crate) fn prepare_lumi_trial(&mut self) {
+        self.player.pos = Vec2::new(12., -8.);
+        self.state.time_of_day = 0.45;
+        self.spawn_slime(15., -8., false);
+        self.spawn_slime(4., -8., false);
+        self.toast("Latihan Lumi · Klik kiri untuk menyerang");
     }
 
     fn spawn_slime(&mut self, x: f32, z: f32, from_wave: bool) {
@@ -1128,6 +1173,7 @@ impl World {
             if self.in_abyss {
                 self.switch_map();
             }
+            self.player.attack_cd = 0.;
             self.player.pos = Vec2::ZERO;
             self.toast("Kamu tumbang... kembali ke pondok.");
         }
@@ -1164,7 +1210,70 @@ impl World {
         best
     }
 
+    fn trail_note(&self) -> Option<&'static str> {
+        if self.journal.visit.is_some() {
+            return None;
+        }
+        let pos = self.player.pos;
+        if !self.in_abyss {
+            if pos.distance_to(Vec2::new(-130., 68.)) < 3. {
+                return Some("Jamur berembun tumbuh di barat. Ikuti jalan utara ke portal.");
+            }
+            if pos.distance_to(Vec2::new(118., 86.)) < 3. {
+                return Some("Panen apel pagi. Jalan selatan menuju Kebun Timur.");
+            }
+            return None;
+        }
+        let i = crate::landscape::STOPS[self.depth]
+            .iter()
+            .position(|&(_, x, z)| pos.distance_to(Vec2::new(x, z)) < 3.2)?;
+        Some(
+            [
+                [
+                    "Akar menahan langkah. Kembali ke jalur tengah untuk berlari.",
+                    "Spora di utara berkilau dekat sarang akar.",
+                    "Ikuti cahaya ke timur laut untuk menemukan prisma.",
+                ],
+                [
+                    "Arus timur makin terasa saat meninggalkan jalur tengah.",
+                    "Jejak batu ke timur menuju jalur pulang.",
+                    "Dari dermaga, ikuti jalur utara menuju prisma.",
+                ],
+                [
+                    "Simpan stamina untuk pulang ke jalur tengah.",
+                    "Lava di timur menandai jalan kembali ke pusat.",
+                    "Gerbang prisma ada di tenggara menara.",
+                ],
+                [
+                    "Nama para penjelajah terukir di dalam es.",
+                    "Langkah meluncur di luar jalur tengah. Berhenti lebih awal.",
+                    "Lonceng utara mengarah ke prisma.",
+                ],
+                [
+                    "Hanya jalur tengah yang memulihkan stamina.",
+                    "Altar berada tepat di selatan observatorium.",
+                    "Ikuti jalur ungu ke utara untuk mencapai prisma.",
+                ],
+            ][self.depth][i],
+        )
+    }
+
+    fn at_memorial(&self) -> bool {
+        !self.in_abyss
+            && self.journal.visit.is_none()
+            && self.player.pos.distance_to(Vec2::new(-12., 13.)) < 2.8
+    }
+
     pub fn prompt(&self) -> String {
+        if self.trail_note().is_some() {
+            return "E · Baca petunjuk lokasi".into();
+        }
+        if self.at_memorial() {
+            return "E · Baca prasasti Taman Kenangan".into();
+        }
+        if let Some(prompt) = self.room_prompt() {
+            return prompt;
+        }
         if self.in_abyss {
             if self.player.pos.distance_to(crate::expedition::ARCH) < 2. {
                 return if self.journal.prism[self.depth] {
@@ -1230,6 +1339,9 @@ impl World {
 
     /// Apakah pemain berada di dekat titik jembatan (dari tepi mana pun).
     pub fn near_bridge(&self) -> bool {
+        if self.journal.visit.is_some() {
+            return false;
+        }
         if self.in_abyss {
             return false;
         }
@@ -1325,6 +1437,7 @@ impl World {
 
     /// Terapkan simpanan; nilai yang tidak masuk akal dijepit ke rentang aman.
     pub fn load(&mut self, save: &SaveState) {
+        self.player.attack_cd = 0.;
         self.state.hp = save.hp.clamp(1, self.state.max_hp);
         self.state.seeds = save.seeds.clamp(0, 999);
         self.state.wheat = save.wheat.clamp(0, 99_999);
@@ -1383,6 +1496,16 @@ impl World {
         self.drift = Vec2::ZERO;
         self.bolts.clear();
         self.journal = save.expedition.clone();
+        // Keep players already inside the old clinic at the relocated door.
+        if self.journal.clinic
+            && self.journal.visit.is_some_and(|v| v.id == 3)
+            && self.player.pos.distance_to(Vec2::new(-192., 163.)) < 2.5
+        {
+            self.player.pos = Vec2::new(-183., 163.);
+        }
+        if self.journal.visit.is_some_and(|v| !v.valid(self)) {
+            self.journal.visit = None;
+        }
         self.journal.contract = self.journal.contract.min(4);
         self.journal.crop = self.journal.crop.min(2);
         self.journal.stamina = self.journal.stamina.clamp(0., 100.);
@@ -1447,10 +1570,27 @@ mod tests {
     }
 
     #[test]
+    fn lumi_hits_once_at_frame_five() {
+        let mut w = World::new();
+        w.spawn_slime(1., 0., false);
+        w.spawn_slime(-1., 0., false);
+        assert!(w.begin_attack(Vec2::new(-1., 0.)));
+        assert!(!w.begin_attack(Vec2::new(1., 0.)));
+        w.advance_attack(0.26);
+        assert_eq!(w.enemies[1].hp, 3);
+        w.advance_attack(0.02);
+        assert_eq!(w.enemies[1].hp, 1);
+        w.advance_attack(0.4);
+        assert_eq!(w.enemies[1].hp, 1);
+        assert_eq!(w.enemies[0].hp, 3);
+    }
+
+    #[test]
     fn serangan_membunuh_slime_dan_menjatuhkan_kristal() {
         let mut world = World::new();
         world.spawn_slime(1.0, 0.0, false);
         world.attack();
+        world.advance_attack(IMPACT_AT);
         assert_eq!(world.enemies.len(), 1);
         // Cooldown harus selesai dulu sebelum serangan kedua.
         for _ in 0..5 {
@@ -1458,6 +1598,7 @@ mod tests {
         }
         world.player.pos = Vec2::new(world.enemies[0].x, world.enemies[0].z);
         world.attack();
+        world.advance_attack(IMPACT_AT);
         assert!(world.enemies.is_empty());
         assert_eq!(world.drops.len(), 1);
 
@@ -1483,6 +1624,7 @@ mod tests {
             world.player.pos = Vec2::new(world.enemies[0].x, world.enemies[0].z);
             world.enemies[0].hp = 1;
             world.attack();
+            world.advance_attack(IMPACT_AT);
         }
         assert!(!world.state.wave_active);
         assert_eq!(world.state.crystal, before + 3);
@@ -1500,6 +1642,7 @@ mod tests {
         world.player.pos = Vec2::new(world.enemies[0].x, world.enemies[0].z);
         world.enemies[0].hp = 1;
         world.attack();
+        world.advance_attack(IMPACT_AT);
         assert!(world.cleared[0]);
         assert_eq!(world.depth, 1);
 
@@ -1510,6 +1653,7 @@ mod tests {
         world.player.pos = Vec2::new(world.enemies[0].x, world.enemies[0].z);
         world.enemies[0].hp = 1;
         world.attack();
+        world.advance_attack(IMPACT_AT);
         assert_eq!(world.ending, Ending::Reconnect);
     }
 
@@ -1717,16 +1861,68 @@ mod tests {
     }
 
     #[test]
+    fn pemakaman_dan_tujuan_baru_bisa_dibaca() {
+        let mut world = World::new();
+        world.player.pos = Vec2::new(-12., 14.);
+        assert!(world.prompt().contains("prasasti"));
+        world.interact();
+        assert!(world.toast_text.contains("Taman Kenangan"));
+        world.in_abyss = true;
+        for (depth, row) in crate::landscape::STOPS.iter().enumerate() {
+            world.depth = depth;
+            for &(_, x, z) in row {
+                world.player.pos = Vec2::new(x, z);
+                assert!(world.prompt().contains("petunjuk"));
+                world.interact();
+                assert!(!world.toast_text.is_empty());
+            }
+        }
+    }
+
+    #[test]
+    fn cuaca_baru_dan_jam_tersimpan() {
+        for code in 0..5 {
+            let mut w = World::new();
+            w.weather.set_state(code);
+            w.state.time_of_day = 0.75;
+            let json = serde_json::to_string(&w.save()).unwrap();
+            let mut copy = World::new();
+            copy.load(&serde_json::from_str(&json).unwrap());
+            assert_eq!(copy.weather.state().index(), code);
+            assert_eq!(copy.clock_label(), w.clock_label());
+        }
+    }
+
+    #[test]
+    fn siklus_24_menit() {
+        let mut w = World::new();
+        assert!(w.clock_label().ends_with("06:00"));
+        for _ in 0..43200 {
+            w.advance_time((1.0f32 / 60.) as f64 / DAY_LENGTH);
+        }
+        assert!(w.clock_label().ends_with("18:00"));
+        assert_eq!(w.time_label(), "Malam");
+        let mut restored = World::new();
+        restored.load(&w.save());
+        for _ in 0..43200 {
+            restored.advance_time((1.0f32 / 60.) as f64 / DAY_LENGTH);
+        }
+        assert_eq!(restored.state.day, 2);
+        assert_eq!(restored.time_label(), "Pagi");
+        assert!(restored.clock_label().ends_with("06:00"));
+    }
+
+    #[test]
     fn hari_berganti_setelah_satu_siklus() {
         let mut world = World::new();
-        world.state.time_of_day = 0.9999;
+        world.state.time_of_day = 0.99999;
         world.update(0.1);
         assert_eq!(world.state.day, 2);
         assert!(world.state.time_of_day < 0.01);
     }
 
     #[test]
-    fn explore_memajukan_waktu_dan_tidak_membunuh() {
+    fn explore_tidak_melompati_jam_dan_tidak_membunuh() {
         let mut world = World::new();
         // Jauh dari portal: tidak terjadi apa-apa.
         let time_before = world.state.time_of_day;
@@ -1736,12 +1932,12 @@ mod tests {
         world.player.pos = Vec2::new(PORTAL_X, PORTAL_Z);
         world.state.hp = 2;
         world.state.time_of_day = 0.2;
-        let total_before = world.state.day as f32 + world.state.time_of_day;
+        let total_before = world.state.day as f64 + world.state.time_of_day;
         for _ in 0..20 {
             world.explore();
         }
-        let total_after = world.state.day as f32 + world.state.time_of_day;
-        assert!(total_after > total_before, "waktu dunia harus maju");
+        let total_after = world.state.day as f64 + world.state.time_of_day;
+        assert_eq!(total_after, total_before);
         assert!(world.state.hp >= 1, "jebakan tidak boleh mematikan");
     }
 
@@ -1913,6 +2109,7 @@ mod tests {
         world.spawn_slime(1.0, 0.0, false);
         world.player.pos = Vec2::new(0.0, 0.0);
         world.attack();
+        world.advance_attack(IMPACT_AT);
         assert!(world.enemies.is_empty(), "slime 3 HP habis oleh 2+6 damage");
     }
 
