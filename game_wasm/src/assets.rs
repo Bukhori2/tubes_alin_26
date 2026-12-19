@@ -11,6 +11,69 @@ macro_rules! png_asset {
 
 pub struct Animation([Sprite; 4]);
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Direction {
+    Up,
+    Left,
+    Down,
+    Right,
+}
+
+impl Direction {
+    fn row(self) -> usize {
+        self as usize
+    }
+}
+
+const LPC_FRAME: u32 = 64;
+const LPC_IDLE_COLS: usize = 2;
+const LPC_WALK_COLS: usize = 9;
+
+pub struct LpcSheet {
+    idle: [Vec<Sprite>; 4],
+    walk: [Vec<Sprite>; 4],
+}
+
+impl LpcSheet {
+    fn new(idle: Sprite, walk: Sprite) -> Self {
+        Self {
+            idle: slice_lpc_sheet(&idle, LPC_IDLE_COLS),
+            walk: slice_lpc_sheet(&walk, LPC_WALK_COLS),
+        }
+    }
+
+    pub fn idle(&self, direction: Direction, step: usize) -> &Sprite {
+        let col = if step % 3 == 2 { 1 } else { 0 };
+        &self.idle[direction.row()][col]
+    }
+
+    pub fn walk(&self, direction: Direction, step: usize) -> &Sprite {
+        &self.walk[direction.row()][1 + step % 8]
+    }
+}
+
+fn slice_lpc_sheet(strip: &Sprite, cols: usize) -> [Vec<Sprite>; 4] {
+    assert_eq!(strip.w, LPC_FRAME * cols as u32);
+    assert_eq!(strip.h, LPC_FRAME * 4);
+    std::array::from_fn(|row| {
+        (0..cols)
+            .map(|col| {
+                let mut pixels = Vec::with_capacity((LPC_FRAME * LPC_FRAME) as usize);
+                for y in 0..LPC_FRAME {
+                    let start = ((row as u32 * LPC_FRAME + y) * strip.w + col as u32 * LPC_FRAME)
+                        as usize;
+                    pixels.extend_from_slice(&strip.pixels[start..start + LPC_FRAME as usize]);
+                }
+                Sprite {
+                    w: LPC_FRAME,
+                    h: LPC_FRAME,
+                    pixels,
+                }
+            })
+            .collect()
+    })
+}
+
 impl Animation {
     fn from_strip(strip: Sprite) -> Self {
         let w = strip.w / 4;
@@ -40,12 +103,11 @@ impl Animation {
 
 pub struct Assets {
     pub lumi: crate::lumi::Lumi,
+    pub npcs: [LpcSheet; 4],
     pub slime_idle: Sprite,
     pub slime_hop: Sprite,
     pub market_stall: Sprite,
     pub village_lamp: Sprite,
-    pub local_sage: Sprite,
-    pub local_vendor: Sprite,
     pub monsters: [[Animation; 4]; 5],
     pub village_well: Sprite,
     pub abyss_floor: [Sprite; 5],
@@ -70,12 +132,28 @@ impl Assets {
     pub fn load() -> Self {
         Self {
             lumi: crate::lumi::Lumi::load(),
+            npcs: [
+                LpcSheet::new(
+                    png_asset!("lpc/mira_idle.png"),
+                    png_asset!("lpc/mira_walk.png"),
+                ),
+                LpcSheet::new(
+                    png_asset!("lpc/toran_idle.png"),
+                    png_asset!("lpc/toran_walk.png"),
+                ),
+                LpcSheet::new(
+                    png_asset!("lpc/sela_idle.png"),
+                    png_asset!("lpc/sela_walk.png"),
+                ),
+                LpcSheet::new(
+                    png_asset!("lpc/nyx_idle.png"),
+                    png_asset!("lpc/nyx_walk.png"),
+                ),
+            ],
             slime_idle: png_asset!("slime_idle.png"),
             slime_hop: png_asset!("slime_hop.png"),
             market_stall: png_asset!("market_stall.png"),
             village_lamp: png_asset!("village_lamp.png"),
-            local_sage: png_asset!("local_sage.png"),
-            local_vendor: png_asset!("local_vendor.png"),
             monsters: [
                 [
                     Animation::from_strip(png_asset!("beast_0_0.png")),
@@ -158,6 +236,79 @@ impl Assets {
                 png_asset!("wheat_2.png"),
                 png_asset!("wheat_3.png"),
             ],
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn marked_strip(cols: usize) -> Sprite {
+        let w = LPC_FRAME * cols as u32;
+        let h = LPC_FRAME * 4;
+        let mut pixels = vec![[0, 0, 0, 0]; (w * h) as usize];
+        for row in 0..4u32 {
+            for col in 0..cols as u32 {
+                let color = [col as u8, row as u8, 0, 255];
+                for y in row * LPC_FRAME..(row + 1) * LPC_FRAME {
+                    for x in col * LPC_FRAME..(col + 1) * LPC_FRAME {
+                        pixels[(y * w + x) as usize] = color;
+                    }
+                }
+            }
+        }
+        Sprite { w, h, pixels }
+    }
+
+    #[test]
+    fn sheet_lpc_dipotong_per_arah_dan_siklus_frame() {
+        let sheet = LpcSheet::new(marked_strip(LPC_IDLE_COLS), marked_strip(LPC_WALK_COLS));
+        let directions = [
+            Direction::Up,
+            Direction::Left,
+            Direction::Down,
+            Direction::Right,
+        ];
+        for (row, direction) in directions.into_iter().enumerate() {
+            assert_eq!(sheet.idle(direction, 0).pixel(0, 0), [0, row as u8, 0, 255]);
+            assert_eq!(sheet.idle(direction, 1).pixel(0, 0), [0, row as u8, 0, 255]);
+            assert_eq!(sheet.idle(direction, 2).pixel(0, 0), [1, row as u8, 0, 255]);
+            assert_eq!(sheet.idle(direction, 3).pixel(0, 0), [0, row as u8, 0, 255]);
+            for step in 0..8 {
+                let frame = sheet.walk(direction, step);
+                assert_eq!(frame.w, LPC_FRAME);
+                assert_eq!(frame.h, LPC_FRAME);
+                assert_eq!(
+                    frame.pixel(0, 0),
+                    [1 + step as u8, row as u8, 0, 255],
+                    "walk step {step} arah {row}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn sprite_lpc_npc_berisi_semua_frame() {
+        let sheet = LpcSheet::new(
+            Sprite::from_png(include_bytes!("../../assets/sprites/lpc/mira_idle.png"))
+                .expect("idle"),
+            Sprite::from_png(include_bytes!("../../assets/sprites/lpc/mira_walk.png"))
+                .expect("walk"),
+        );
+        for direction in [
+            Direction::Up,
+            Direction::Left,
+            Direction::Down,
+            Direction::Right,
+        ] {
+            for step in 0..8 {
+                let frame = sheet.walk(direction, step);
+                assert_eq!((frame.w, frame.h), (LPC_FRAME, LPC_FRAME));
+                assert!(frame.pixels.iter().any(|p| p[3] > 0));
+            }
+            assert!(sheet.idle(direction, 0).pixels.iter().any(|p| p[3] > 0));
+            assert!(sheet.idle(direction, 2).pixels.iter().any(|p| p[3] > 0));
         }
     }
 }

@@ -6,10 +6,10 @@
 
 #[path = "scene_places.rs"]
 mod places;
-use crate::assets::Assets;
+use crate::assets::{Assets, Direction, LpcSheet};
 use crate::landscape;
 use crate::math::Vec2;
-use crate::render::{lit_color, Camera, Canvas, Rgba, SpriteStack, Style, VIEW_H, VIEW_W};
+use crate::render::{lit_color, Camera, Canvas, Rgba, SpriteStack, Style};
 use crate::river::BRIDGE_Z;
 use crate::world::{World, HOUSE_X, HOUSE_Z, PORTAL_X, PORTAL_Z, TREE_SPOTS};
 use places::*;
@@ -32,6 +32,16 @@ struct StackDraw<'a> {
     bob: f32,
 }
 
+struct CharacterDraw<'a> {
+    x: f32,
+    z: f32,
+    sheet: &'a LpcSheet,
+    direction: Direction,
+    moving: bool,
+    scale: f32,
+    phase: f32,
+}
+
 pub fn render(world: &World, assets: &Assets, canvas: &mut Canvas) {
     if crate::interior::render(world, assets, canvas) {
         return;
@@ -40,6 +50,8 @@ pub fn render(world: &World, assets: &Assets, canvas: &mut Canvas) {
         focus: world.player.pos,
         yaw: world.cam_yaw,
         zoom: world.zoom,
+        view_w: canvas.w as f32,
+        view_h: canvas.h as f32,
     };
     let light = world.light();
 
@@ -522,15 +534,17 @@ pub fn render(world: &World, assets: &Assets, canvas: &mut Canvas) {
     }
 
     // Always keep Lumi readable when a tall foreground tree covers the player.
+    let (center_x, center_y) = (cam.view_w / 2.0, cam.view_h / 2.0);
     if stacks.iter().any(|o| {
-        o.base_y > 90.
-            && o.base_y - o.stack.sprite.h as f32 * o.stack.scale * cam.zoom < 78.
-            && (o.base_x - 160.).abs() < o.stack.sprite.w as f32 * o.stack.scale * cam.zoom * 0.42
+        o.base_y > center_y
+            && o.base_y - o.stack.sprite.h as f32 * o.stack.scale * cam.zoom < center_y - 12.
+            && (o.base_x - center_x).abs()
+                < o.stack.sprite.w as f32 * o.stack.scale * cam.zoom * 0.42
     }) {
         canvas.draw_sprite(
             player_sprite,
-            160.,
-            90. - crate::lumi::FEET_OFFSET * cam.zoom,
+            center_x,
+            center_y - crate::lumi::FEET_OFFSET * cam.zoom,
             0.,
             cam.zoom,
             Style::new(light),
@@ -625,24 +639,26 @@ fn draw_settlements<'a>(
     world: &World,
 ) {
     let time = world.elapsed;
-    let mut place = |x: f32, z: f32, sprite: &'a crate::render::Sprite, scale: f32| {
-        push(
-            stacks,
-            cam,
-            Vec2::new(x, z),
-            SpriteStack {
-                sprite,
-                layers: 2,
-                spacing: 0.5,
-                scale,
-                base_shade: 0.74,
-            },
-            0.,
-            0.,
-            0.,
-        );
-    };
-    // Repeated road markers sit on the shoulder, outside paths and entrances.
+    let mut characters: Vec<CharacterDraw<'a>> = Vec::new();
+    {
+        let mut place = |x: f32, z: f32, sprite: &'a crate::render::Sprite, scale: f32| {
+            push(
+                stacks,
+                cam,
+                Vec2::new(x, z),
+                SpriteStack {
+                    sprite,
+                    layers: 2,
+                    spacing: 0.5,
+                    scale,
+                    base_shade: 0.74,
+                },
+                0.,
+                0.,
+                0.,
+            );
+        };
+        // Repeated road markers sit on the shoulder, outside paths and entrances.
     let props = &assets.village;
     for &(x, z, w, h) in VILLAGE_ROADS {
         let horizontal = w > h;
@@ -682,7 +698,7 @@ fn draw_settlements<'a>(
             place(px + 1.3, pz + 0.6, &props["lavender"], 0.85);
         }
     }
-    village_details(assets, world, &mut place);
+    village_details(assets, world, &mut place, &mut characters);
     for &(x, z, key) in &[
         (-10., 4., "hay"),
         (-13., 6., "crate"),
@@ -759,7 +775,7 @@ fn draw_settlements<'a>(
         );
     }
     for (index, &(_, _, x, z)) in crate::expedition::SITES.iter().enumerate() {
-        district(assets, world, &mut place, index, x, z);
+        district(assets, world, &mut place, index, x, z, &mut characters);
     }
     // Trees in peripheral groves leave the playable roads and riverbanks clear.
     for &(x, z) in &[
@@ -784,14 +800,83 @@ fn draw_settlements<'a>(
     place(-8., -18.4, &assets.village_well, 1.35);
     place(24., -18.2, &assets.market_stall, 1.35);
     for (i, npc) in crate::systems::NPCS.iter().enumerate() {
-        let sprite = if i % 2 == 0 {
-            &assets.local_vendor
+        let t = world.state.time_of_day;
+        let p = world.npc_pos_at(npc, t);
+        let delta = 0.002;
+        let velocity = world
+            .npc_pos_at(npc, (t + delta).rem_euclid(1.0))
+            .sub(world.npc_pos_at(npc, (t - delta).rem_euclid(1.0)));
+        let moving = velocity.norm() > 1e-3;
+        let direction = if moving {
+            screen_direction(velocity.normalize_or_zero(), cam.yaw)
         } else {
-            &assets.local_sage
+            Direction::Down
         };
-        let p = world.npc_pos(npc);
-        place(p.x, p.y, sprite, 1.65);
+        characters.push(CharacterDraw {
+            x: p.x,
+            z: p.y,
+            sheet: &assets.npcs[i],
+            direction,
+            moving,
+            scale: 0.41,
+            phase: i as f32 * 0.37,
+        });
     }
+    }
+    for character in characters {
+        place_character(stacks, cam, time, character);
+    }
+}
+
+fn direction_from_screen(dir: Vec2) -> Direction {
+    if dir.x.abs() >= dir.y.abs() {
+        if dir.x >= 0.0 {
+            Direction::Right
+        } else {
+            Direction::Left
+        }
+    } else if dir.y >= 0.0 {
+        Direction::Down
+    } else {
+        Direction::Up
+    }
+}
+
+fn screen_direction(world_dir: Vec2, yaw: f32) -> Direction {
+    let (sin, cos) = yaw.sin_cos();
+    direction_from_screen(Vec2::new(
+        world_dir.x * cos - world_dir.y * sin,
+        world_dir.x * sin + world_dir.y * cos,
+    ))
+}
+
+fn place_character<'a>(
+    stacks: &mut Vec<StackDraw<'a>>,
+    cam: &Camera,
+    time: f32,
+    character: CharacterDraw<'a>,
+) {
+    let step = ((time + character.phase) * 8.0).floor() as usize;
+    let sprite = if character.moving {
+        character.sheet.walk(character.direction, step)
+    } else {
+        character.sheet.idle(character.direction, step)
+    };
+    push(
+        stacks,
+        cam,
+        Vec2::new(character.x, character.z),
+        SpriteStack {
+            sprite,
+            layers: 1,
+            spacing: 0.0,
+            scale: character.scale,
+            base_shade: 1.0,
+        },
+        0.0,
+        0.0,
+        0.0,
+    );
 }
 
 /// Sample only nearby landscape cells; scenery stays fixed as the camera rotates.
@@ -973,11 +1058,12 @@ fn draw_frontier<'a>(
 fn draw_abyss(canvas: &mut Canvas, cam: &Camera, floor: &crate::render::Sprite) {
     use crate::world::{ABYSS_ALTAR_Z, ABYSS_EXIT_Z, ABYSS_LIMIT};
     let projection = cam.projection();
-    for y in 0..VIEW_H {
-        for x in 0..VIEW_W {
+    let (view_w, view_h) = (canvas.w as f32, canvas.h as f32);
+    for y in 0..canvas.h as usize {
+        for x in 0..canvas.w as usize {
             let local = projection.unapply(Vec2::new(
-                x as f32 + 0.5 - VIEW_W as f32 / 2.0,
-                y as f32 + 0.5 - VIEW_H as f32 / 2.0,
+                x as f32 + 0.5 - view_w / 2.0,
+                y as f32 + 0.5 - view_h / 2.0,
             ));
             let wx = cam.focus.x + local.x;
             let wz = cam.focus.y + local.y;
@@ -1047,9 +1133,9 @@ fn push<'a>(
     let (screen_x, screen_y) = cam.project(pos.x, pos.y);
     // Buang objek yang jauh di luar layar.
     if screen_x < -140.0
-        || screen_x > VIEW_W as f32 + 140.0
+        || screen_x > cam.view_w + 140.0
         || screen_y < -200.0
-        || screen_y > VIEW_H as f32 + 200.0
+        || screen_y > cam.view_h + 200.0
     {
         return;
     }
@@ -1066,12 +1152,13 @@ fn push<'a>(
 /// Latar rumput dengan tekstur rumput dan bunga yang ikut berputar bersama dunia.
 fn draw_grass(canvas: &mut Canvas, cam: &Camera, meadow: &crate::render::Sprite, light: f32) {
     let projection = cam.projection();
+    let (view_w, view_h) = (canvas.w as f32, canvas.h as f32);
 
-    for y in 0..VIEW_H {
-        for x in 0..VIEW_W {
+    for y in 0..canvas.h as usize {
+        for x in 0..canvas.w as usize {
             let local = projection.unapply(Vec2::new(
-                x as f32 + 0.5 - VIEW_W as f32 / 2.0,
-                y as f32 + 0.5 - VIEW_H as f32 / 2.0,
+                x as f32 + 0.5 - view_w / 2.0,
+                y as f32 + 0.5 - view_h / 2.0,
             ));
             let wx = cam.focus.x + local.x;
             let wz = cam.focus.y + local.y;
@@ -1105,7 +1192,7 @@ fn draw_wind(canvas: &mut Canvas, world: &World, cam: &Camera, light: f32) {
             (world.elapsed * (4.0 + strength * 8.0) + i as f32 * 13.0).rem_euclid(34.0) - 17.0;
         let pos = world.player.pos.add(base).add(wind.scale(travel));
         let (sx, sy) = cam.project(pos.x, pos.y);
-        if !(0.0..VIEW_W as f32).contains(&sx) || !(0.0..VIEW_H as f32).contains(&sy) {
+        if !(0.0..cam.view_w).contains(&sx) || !(0.0..cam.view_h).contains(&sy) {
             continue;
         }
         let length = (1.0 + strength * 2.5).round() as i32;
@@ -1120,7 +1207,7 @@ fn draw_wind(canvas: &mut Canvas, world: &World, cam: &Camera, light: f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::render::Sprite;
+    use crate::render::{Sprite, VIEW_H, VIEW_W};
 
     fn dummy_stack(sprite: &Sprite, base_y: f32) -> StackDraw<'_> {
         StackDraw {
@@ -1189,6 +1276,30 @@ mod tests {
         // Pastikan ada variasi warna (bukan satu warna rata).
         let first = &canvas.pixels[0..4];
         assert!(canvas.pixels.as_chunks::<4>().0.iter().any(|p| p != first));
+    }
+
+    #[test]
+    fn render_viewport_dinamis_menutup_layar() {
+        let world = World::new();
+        let assets = Assets::load();
+        for (w, h) in [(400, 225), (180, 320), (640, 180)] {
+            let mut canvas = Canvas::new(w, h);
+            render(&world, &assets, &mut canvas);
+            assert_eq!(canvas.pixels.len(), w * h * 4);
+            assert!(canvas.pixels.as_chunks::<4>().0.iter().all(|p| p[3] == 255));
+        }
+    }
+
+    #[test]
+    fn arah_sprite_mengikuti_gerak_di_layar() {
+        assert_eq!(screen_direction(Vec2::new(0.0, -1.0), 0.0), Direction::Up);
+        assert_eq!(screen_direction(Vec2::new(0.0, 1.0), 0.0), Direction::Down);
+        assert_eq!(screen_direction(Vec2::new(-1.0, 0.0), 0.0), Direction::Left);
+        assert_eq!(screen_direction(Vec2::new(1.0, 0.0), 0.0), Direction::Right);
+        assert_eq!(
+            screen_direction(Vec2::new(1.0, 0.0), std::f32::consts::FRAC_PI_2),
+            Direction::Down
+        );
     }
 
     #[test]

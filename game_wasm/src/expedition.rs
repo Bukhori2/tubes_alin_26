@@ -71,7 +71,10 @@ impl Default for Journal {
 
 impl World {
     pub fn npc_pos(&self, npc: &NpcDef) -> Vec2 {
-        let t = self.state.time_of_day;
+        self.npc_pos_at(npc, self.state.time_of_day)
+    }
+
+    pub fn npc_pos_at(&self, npc: &NpcDef, t: f64) -> Vec2 {
         let home = match npc.id {
             "mira" => Vec2::new(37., 38.),
             "toran" => Vec2::new(208., -166.),

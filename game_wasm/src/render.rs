@@ -353,6 +353,8 @@ pub struct Camera {
     pub focus: Vec2,
     pub yaw: f32,
     pub zoom: f32,
+    pub view_w: f32,
+    pub view_h: f32,
 }
 
 impl Camera {
@@ -365,7 +367,7 @@ impl Camera {
         let local = self
             .projection()
             .apply(Vec2::new(x - self.focus.x, z - self.focus.y));
-        (VIEW_W as f32 / 2.0 + local.x, VIEW_H as f32 / 2.0 + local.y)
+        (self.view_w / 2.0 + local.x, self.view_h / 2.0 + local.y)
     }
 
     /// Kebalikan `project` (dipakai pengujian dan alat bantu).
@@ -381,17 +383,17 @@ impl Camera {
         let ry = radius * self.zoom * PX_PER_UNIT * Y_SQUASH + 1.0;
         (
             (cx - rx).floor().max(0.0) as i32,
-            (cx + rx).ceil().min(VIEW_W as f32) as i32,
+            (cx + rx).ceil().min(self.view_w) as i32,
             (cy - ry).floor().max(0.0) as i32,
-            (cy + ry).ceil().min(VIEW_H as f32) as i32,
+            (cy + ry).ceil().min(self.view_h) as i32,
         )
     }
 }
 
 fn unproject_raw(cam: &Camera, projection: &Projection, sx: f32, sy: f32) -> (f32, f32) {
     let local = projection.unapply(Vec2::new(
-        sx - VIEW_W as f32 / 2.0,
-        sy - VIEW_H as f32 / 2.0,
+        sx - cam.view_w / 2.0,
+        sy - cam.view_h / 2.0,
     ));
     (cam.focus.x + local.x, cam.focus.y + local.y)
 }
@@ -497,6 +499,8 @@ mod tests {
             focus: Vec2::new(3.0, -2.0),
             yaw: 0.7,
             zoom: 1.3,
+            view_w: VIEW_W as f32,
+            view_h: VIEW_H as f32,
         };
         let (sx, sy) = cam.project(5.0, 4.0);
         let (wx, wz) = cam.unproject(sx, sy);
@@ -523,6 +527,8 @@ mod tests {
                 focus: Vec2::new(3.0, -2.0),
                 yaw,
                 zoom,
+                view_w: VIEW_W as f32,
+                view_h: VIEW_H as f32,
             };
             for gx in [-30.0, -7.5, 0.0, 4.25, 38.0] {
                 for gz in [-25.0, -1.0, 0.0, 12.5, 38.0] {

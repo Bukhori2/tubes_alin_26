@@ -1,6 +1,6 @@
 //! Local light pools and deterministic particles. They never use gameplay RNG.
 use crate::{
-    render::{Camera, Canvas, VIEW_H, VIEW_W},
+    render::{Camera, Canvas},
     weather::WeatherState::*,
     world::World,
 };
@@ -9,11 +9,12 @@ pub fn glow(c: &mut Canvas, x: f32, y: f32, r: f32, color: [u8; 3], power: f32) 
     if power < 0.015 {
         return;
     }
-    for py in ((y - r) as i32).max(0)..=((y + r) as i32).min(VIEW_H as i32 - 1) {
-        for px in ((x - r) as i32).max(0)..=((x + r) as i32).min(VIEW_W as i32 - 1) {
+    let (w, h) = (c.w as i32, c.h as i32);
+    for py in ((y - r) as i32).max(0)..=((y + r) as i32).min(h - 1) {
+        for px in ((x - r) as i32).max(0)..=((x + r) as i32).min(w - 1) {
             let f = 1. - ((px as f32 - x).powi(2) + (py as f32 - y).powi(2)) / (r * r);
             if f > 0. {
-                let i = (py as usize * VIEW_W + px as usize) * 4;
+                let i = (py as usize * c.w + px as usize) * 4;
                 for k in 0..3 {
                     c.pixels[i + k] =
                         c.pixels[i + k].saturating_add((color[k] as f32 * f * f * power) as u8);
@@ -56,10 +57,16 @@ pub fn draw(c: &mut Canvas, w: &World, cam: &Camera) {
         w.player.pos.x + w.wind.direction.0[0] as f32,
         w.player.pos.y + w.wind.direction.0[1] as f32,
     );
-    let ax = (dx - 160.) / (10. * cam.zoom);
-    let ay = (dy - 90.) / (10. * cam.zoom);
+    let (center_x, center_y) = (c.w as f32 / 2., c.h as f32 / 2.);
+    let (view_w, view_h) = (c.w as f32, c.h as f32);
+    let ax = (dx - center_x) / (10. * cam.zoom);
+    let ay = (dy - center_y) / (10. * cam.zoom);
     if storm && (2.32..2.53).contains(&phase) {
-        let mut x = if (t / 11.7) as i32 % 2 == 0 { 62 } else { 255 };
+        let mut x = if (t / 11.7) as i32 % 2 == 0 {
+            (view_w * 0.19) as i32
+        } else {
+            (view_w * 0.8) as i32
+        };
         for y in 0..58 {
             if y % 11 == 0 {
                 x += 5;
@@ -79,18 +86,21 @@ pub fn draw(c: &mut Canvas, w: &World, cam: &Camera) {
         Angin => 42,
         Cerah => 22,
     };
+    let w_px = c.w as u32;
+    let h_px = c.h as u32;
     for i in 0..count {
         let hash = (i as u32 + 7).wrapping_mul(2654435761);
         let h = (hash ^ (hash >> 16)).wrapping_mul(2246822519);
-        let x0 = (h % 339) as f32;
-        let y0 = ((h >> 10) % 197) as f32;
+        let x0 = (h % (w_px + 19)) as f32;
+        let y0 = ((h >> 10) % (h_px + 17)) as f32;
         let s = ((h >> 18) % 100) as f32 / 100.;
         match weather {
             Hujan | Badai => {
                 let speed = (if storm { 208. } else { 137. }) + s * 70.;
                 let slant = ax * (if storm { 0.56 } else { 0.23 });
-                let y = (y0 + t * speed) % 198. - 9.;
-                let x = (x0 + slant * y + (t * 3. + s * 20.).sin() * 4.).rem_euclid(340.) - 10.;
+                let y = (y0 + t * speed) % (view_h + 18.) - 9.;
+                let x = (x0 + slant * y + (t * 3. + s * 20.).sin() * 4.).rem_euclid(view_w + 20.)
+                    - 10.;
                 let len = if storm { 8 } else { 5 };
                 for j in 0..len {
                     c.blend(
@@ -112,9 +122,10 @@ pub fn draw(c: &mut Canvas, w: &World, cam: &Camera) {
                 }
             }
             Salju => {
-                let x =
-                    (x0 + 9. * (t * 1.4 + s * 38.).sin() + 11. * ax).rem_euclid(334.) as i32 - 7;
-                let y = ((y0 + t * (14. + s * 22.)) % 190.) as i32 - 5;
+                let x = (x0 + 9. * (t * 1.4 + s * 38.).sin() + 11. * ax).rem_euclid(view_w + 14.)
+                    as i32
+                    - 7;
+                let y = ((y0 + t * (14. + s * 22.)) % (view_h + 10.)) as i32 - 5;
                 c.blend(x, y, [248, 252, 255, 215]);
                 if s > 0.55 {
                     c.blend(x + 1, y, [233, 250, 255, 173]);
@@ -127,8 +138,9 @@ pub fn draw(c: &mut Canvas, w: &World, cam: &Camera) {
             }
             Angin => {
                 let dist = ((t * (0.34 + s * 0.27) + s * 9.).fract() - 0.5) * 360.;
-                let x = (x0 + ax * dist).rem_euclid(330.) as i32 - 5;
-                let y = (y0 + ay * dist + 7. * (t * 4. + x0).sin()).rem_euclid(190.) as i32 - 5;
+                let x = (x0 + ax * dist).rem_euclid(view_w + 10.) as i32 - 5;
+                let y = (y0 + ay * dist + 7. * (t * 4. + x0).sin()).rem_euclid(view_h + 10.) as i32
+                    - 5;
                 let col = if i % 3 == 0 {
                     [236, 161, 68, 230]
                 } else {

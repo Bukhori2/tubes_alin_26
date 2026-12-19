@@ -4,6 +4,7 @@ pub(super) fn village_details<'a>(
     a: &'a Assets,
     w: &World,
     put: &mut impl FnMut(f32, f32, &'a Sprite, f32),
+    characters: &mut Vec<CharacterDraw<'a>>,
 ) {
     let v = &a.village;
     let t = w.elapsed;
@@ -89,7 +90,15 @@ pub(super) fn village_details<'a>(
         put(x, z, &v[k], 1.);
     }
     put(-13.5, 1.4, &a.market_stall, 1.4);
-    put(-13., 3.6, &a.local_vendor, 1.45);
+    characters.push(CharacterDraw {
+        x: -13.,
+        z: 3.6,
+        sheet: &a.npcs[0],
+        direction: Direction::Down,
+        moving: false,
+        scale: 0.40,
+        phase: 0.25,
+    });
     put(3., 2.2, &a.village_well, 1.12);
     for (x, z) in [
         (-99., 29.),
@@ -148,7 +157,19 @@ pub(super) fn village_details<'a>(
         );
         put(x - 6., z + 3., &v["bench"], 1.);
         put(x + 4., z + 3., &v["barrel"], 1.);
-        put(x - 3. + t.sin(), z + 1.6, &a.local_sage, 1.5);
+        characters.push(CharacterDraw {
+            x: x - 3. + t.sin(),
+            z: z + 1.6,
+            sheet: &a.npcs[1],
+            direction: if t.cos() >= 0. {
+                Direction::Right
+            } else {
+                Direction::Left
+            },
+            moving: true,
+            scale: 0.41,
+            phase: z * 0.1,
+        });
         put(x + 3. + (t * 1.5).sin() * 2., z + 5., &v["rabbit"], 0.94);
     }
     // Small rest areas around the outer ring.
@@ -177,6 +198,7 @@ pub(super) fn district<'a>(
     i: usize,
     x: f32,
     z: f32,
+    characters: &mut Vec<CharacterDraw<'a>>,
 ) {
     let v = &a.village;
     let t = w.elapsed;
@@ -244,13 +266,28 @@ pub(super) fn district<'a>(
     }
     let phase = t * 0.58 + i as f32;
     let side = if i >= 3 { -1. } else { 1. };
-    put(x + phase.sin() * 4., z + 2.45, &a.local_sage, 1.5);
-    put(
-        x + if i == 0 { -9. } else { 3.5 * side },
-        z + 9.1,
-        &a.local_vendor,
-        1.4,
-    );
+    characters.push(CharacterDraw {
+        x: x + phase.sin() * 4.,
+        z: z + 2.45,
+        sheet: &a.npcs[1],
+        direction: if phase.cos() >= 0. {
+            Direction::Right
+        } else {
+            Direction::Left
+        },
+        moving: true,
+        scale: 0.41,
+        phase: i as f32 * 0.3,
+    });
+    characters.push(CharacterDraw {
+        x: x + if i == 0 { -9. } else { 3.5 * side },
+        z: z + 9.1,
+        sheet: &a.npcs[0],
+        direction: Direction::Down,
+        moving: false,
+        scale: 0.38,
+        phase: i as f32 * 0.6,
+    });
     for s in [-1., 1.] {
         put(
             x + 11.7 * s,
@@ -429,11 +466,11 @@ pub(super) fn highlights(
         let sprite = item.stack.sprite;
         let scale = item.stack.scale * cam.zoom;
         let (x, y) = (item.base_x, item.base_y);
-        if !(-64.0..384.).contains(&x) || !(-64.0..244.).contains(&y) {
-            continue;
-        }
         let is = |s: &Sprite| std::ptr::eq(s, sprite);
         let lit = |s: &str| is(&v[s]);
+        if !(-64.0..cam.view_w + 64.0).contains(&x) || !(-64.0..cam.view_h + 64.0).contains(&y) {
+            continue;
+        }
         if is(&a.village_lamp) || lit("gatepost") || lit("campfire") {
             let y = y - sprite.h as f32 * scale * 0.73;
             let flicker = (w.elapsed * 4. + x * 0.04).sin() * 0.04;

@@ -104,6 +104,8 @@ impl GameEngine {
             focus: self.world.player.pos,
             yaw: self.world.cam_yaw,
             zoom: self.world.zoom,
+            view_w: self.canvas.w as f32,
+            view_h: self.canvas.h as f32,
         };
         let (wx, wz) = cam.unproject(x, y);
         let aim = math::Vec2::new(wx, wz).sub(cam.focus).normalize_or_zero();
@@ -140,11 +142,20 @@ impl GameEngine {
     }
 
     pub fn get_view_width(&self) -> usize {
-        VIEW_W
+        self.canvas.w
     }
 
     pub fn get_view_height(&self) -> usize {
-        VIEW_H
+        self.canvas.h
+    }
+
+    pub fn resize(&mut self, width: usize, height: usize) {
+        let w = width.clamp(64, 1024);
+        let h = height.clamp(64, 1024);
+        if self.canvas.w != w || self.canvas.h != h {
+            self.canvas = Canvas::new(w, h);
+            self.draw();
+        }
     }
 
     // -------------------------------------------------------------- HUD
@@ -528,6 +539,18 @@ mod tests {
         assert_eq!(engine.get_view_height(), VIEW_H);
         assert!(!engine.canvas.pixels.is_empty());
         assert_eq!(engine.get_hp(), 10);
+    }
+
+    #[test]
+    fn resize_memperbarui_viewport_dan_buffer() {
+        let mut engine = GameEngine::new();
+        engine.resize(400, 225);
+        assert_eq!(engine.get_view_width(), 400);
+        assert_eq!(engine.get_view_height(), 225);
+        assert_eq!(engine.canvas.pixels.len(), 400 * 225 * 4);
+        engine.resize(80, 80);
+        assert_eq!((engine.get_view_width(), engine.get_view_height()), (80, 80));
+        assert_eq!(engine.get_buffer_ptr() as usize % 4, 0);
     }
 
     #[test]

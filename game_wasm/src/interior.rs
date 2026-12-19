@@ -224,16 +224,28 @@ pub fn render(world: &World, assets: &Assets, canvas: &mut Canvas) -> bool {
     };
     let Some(h) = world.room() else { return false };
     let bg = &assets.village[format!("room_{}", h.style).as_str()];
-    for (out, pixel) in canvas.pixels.chunks_exact_mut(4).zip(&bg.pixels) {
-        out.copy_from_slice(pixel);
+    let (cw, ch) = (canvas.w as f32, canvas.h as f32);
+    let scale = (cw / 320.0).max(ch / 180.0);
+    let (cx, cy) = (cw / 2.0, ch / 2.0);
+    let (bw, bh) = (bg.w as f32, bg.h as f32);
+    for y in 0..canvas.h as usize {
+        for x in 0..canvas.w as usize {
+            let lx = ((x as f32 + 0.5 - cx) / scale + 160.0).clamp(0.0, bw - 0.001);
+            let ly = ((y as f32 + 0.5 - cy) / scale + 90.0).clamp(0.0, bh - 0.001);
+            let pixel = bg.pixel(lx as u32, ly as u32);
+            let out = (y * canvas.w + x) * 4;
+            canvas.pixels[out..out + 4].copy_from_slice(&pixel);
+        }
     }
     let sprite = assets.lumi.frame(world);
+    let sx = (visit.feet.x - 160.0) * scale + cx;
+    let sy = (visit.feet.y - 90.0) * scale + cy;
     canvas.draw_sprite(
         sprite,
-        visit.feet.x,
-        visit.feet.y - crate::lumi::FEET_OFFSET,
+        sx,
+        sy - crate::lumi::FEET_OFFSET * scale,
         0.,
-        1.,
+        scale,
         Style::new(1.),
     );
     true
