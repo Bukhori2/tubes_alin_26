@@ -120,7 +120,7 @@ pub struct Assets {
     pub depth_life: [Animation; 5],
     pub meadow: Sprite,
     pub tree: Sprite,
-    pub house: Sprite,
+    pub village: std::collections::HashMap<&'static str, Sprite>,
     pub portal: Sprite,
     pub crystal: Sprite,
     pub herb: [Sprite; 4],
@@ -218,7 +218,7 @@ impl Assets {
             ],
             meadow: png_asset!("meadow.png"),
             tree: png_asset!("tree.png"),
-            house: png_asset!("house.png"),
+            village: include!("village_assets.rs").into_iter().collect(),
             portal: png_asset!("portal.png"),
             crystal: png_asset!("crystal.png"),
             herb: [

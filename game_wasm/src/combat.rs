@@ -148,6 +148,7 @@ mod encounter_tests {
                 w.player.pos = Vec2::new(e.x, e.z);
                 w.player.attack_cd = 0.;
                 w.attack();
+                w.advance_attack(crate::world::IMPACT_AT);
             }
             let boss = w.enemies.iter_mut().find(|e| e.boss).unwrap();
             boss.hp = 1;
@@ -157,11 +158,13 @@ mod encounter_tests {
             restored.load(&w.save());
             w = restored;
             w.attack();
+            w.advance_attack(crate::world::IMPACT_AT);
             assert!(w.cleared[depth]);
             assert!(w.enemies.is_empty());
             let reward = w.state.crystal;
             w.player.attack_cd = 0.;
             w.attack();
+            w.advance_attack(crate::world::IMPACT_AT);
             assert_eq!(reward, w.state.crystal);
         }
         assert_ne!(w.ending, crate::depth::Ending::None);

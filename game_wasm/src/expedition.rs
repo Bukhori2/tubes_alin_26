@@ -41,6 +41,7 @@ pub const OBJECTIVES: [&str; 5] = [
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Journal {
+    pub visit: Option<crate::interior::Visit>,
     pub visited: [bool; 6],
     pub marker: Option<(bool, f32, f32)>,
     pub contract: u8,
@@ -54,6 +55,7 @@ pub struct Journal {
 impl Default for Journal {
     fn default() -> Self {
         Self {
+            visit:None,
             visited: [false; 6],
             marker: None,
             contract: 0,
@@ -74,7 +76,7 @@ impl World {
 
     pub fn npc_pos_at(&self, npc: &NpcDef, t: f32) -> Vec2 {
         let home = match npc.id {
-            "mira" => Vec2::new(40., 39.),
+            "mira" => Vec2::new(37., 38.),
             "toran" => Vec2::new(208., -166.),
             _ => return Vec2::new(npc.x, npc.z),
         };
@@ -89,7 +91,7 @@ impl World {
             ((t - 0.66) / 0.05).min(1.)
         };
         let work = Vec2::new(npc.x, npc.z);
-        work.add(home.sub(work).scale(away))
+        work.add(home.sub(work).scale(away as f32))
     }
     pub fn nearby_site(&self) -> Option<usize> {
         if self.in_abyss {
@@ -142,7 +144,7 @@ impl World {
     }
     pub fn travel(&mut self, i: usize) -> bool {
         let Some(s) = SITES.get(i) else { return false };
-        if self.in_abyss
+        if self.in_abyss || self.journal.visit.is_some()
             || !self.journal.visited[i]
             || (!self.bridge.open && s.2 < self.river.center_x)
             || self
@@ -153,11 +155,13 @@ impl World {
             self.toast("Perjalanan terkunci atau musuh terlalu dekat.");
             return false;
         }
+        self.player.attack_cd = 0.;
         self.player.pos = Vec2::new(s.2, s.3);
         true
     }
     pub fn dodge(&mut self) {
-        if self.journal.stamina < 30. || self.dash_left > 0. {
+        if self.journal.visit.is_some(){return}
+        if self.player.attack_cd > 0. || self.journal.stamina < 30. || self.dash_left > 0. {
             return;
         }
         let dir = self.input_direction();
@@ -214,7 +218,7 @@ impl World {
     }
     pub fn field_info(&self) -> Value {
         let j = &self.journal;
-        json!({"boss":self.enemies.iter().find(|e|e.boss).map(|e|(e.hp,crate::depth::layer(self.depth).boss_hp)),"abyss":self.in_abyss,"x":self.player.pos.x,"z":self.player.pos.y,"face":j.facing,"stamina":j.stamina,"marker":j.marker,"sites":SITES,"visited":j.visited,"contract":OBJECTIVES[j.contract.min(4) as usize],"crop":j.crop,"clinic":j.clinic,"rule":RULES[self.depth],"nearPrism":self.near_prism(),"target":self.prism_target(),"cleared":j.prism[self.depth],"bridge":self.bridge.open,"portal":[crate::world::PORTAL_X,crate::world::PORTAL_Z],"roads":crate::scene::VILLAGE_ROADS,"river":[self.river.center_x,self.river.half_width,crate::river::BRIDGE_Z],"farm":[self.plots[0].x,self.plots[0].z],"abyssSites":[[0.,crate::world::ABYSS_EXIT_Z],[0.,crate::world::ABYSS_ALTAR_Z],[PRISM.x,PRISM.y],[ARCH.x,ARCH.y]],"limit":if self.in_abyss{ABYSS_LIMIT}else{WORLD_LIMIT}})
+        json!({"room":self.room().map(|h|h.name),"boss":self.enemies.iter().find(|e|e.boss).map(|e|(e.hp,crate::depth::layer(self.depth).boss_hp)),"abyss":self.in_abyss,"x":self.player.pos.x,"z":self.player.pos.y,"face":j.facing,"stamina":j.stamina,"marker":j.marker,"sites":SITES,"visited":j.visited,"contract":OBJECTIVES[j.contract.min(4) as usize],"crop":j.crop,"clinic":j.clinic,"rule":RULES[self.depth],"nearPrism":self.near_prism(),"target":self.prism_target(),"cleared":j.prism[self.depth],"bridge":self.bridge.open,"portal":[crate::world::PORTAL_X,crate::world::PORTAL_Z],"roads":crate::scene::VILLAGE_ROADS,"river":[self.river.center_x,self.river.half_width,crate::river::BRIDGE_Z],"farm":[self.plots[0].x,self.plots[0].z],"abyssSites":[[0.,crate::world::ABYSS_EXIT_Z],[0.,crate::world::ABYSS_ALTAR_Z],[PRISM.x,PRISM.y],[ARCH.x,ARCH.y]],"limit":if self.in_abyss{ABYSS_LIMIT}else{WORLD_LIMIT}})
     }
 }
 

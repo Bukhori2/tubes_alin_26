@@ -1105,9 +1105,23 @@
   }
 }
 
+@media (min-width:761px) and (max-width:1080px) {
+  .clock-widget {flex-wrap:wrap; justify-content:center; max-width:190px; row-gap:2px}
+  .clock-weather {border:none}
+}
 @media (max-width: 760px) {
   .clock-widget {
-    display: none;
+    top: auto;
+    bottom: var(--hud-pad);
+    left: var(--hud-pad);
+    transform: none;
+    gap: 4px;
+  }
+  .clock-widget > .icon, .clock-sep, #clock-day {display:none}
+  body:has(#tour) .clock-widget {bottom: 64px}
+  @media (pointer: coarse) {
+    .clock-widget, body:has(#tour) .clock-widget {top: 74px; bottom:auto;}
+    #quest-card {display:none}
   }
 
   #hud-top-left {

@@ -161,13 +161,13 @@ class QuestCard {
 }
 
 function setClock(label, tint) {
-  const [day = 'Hari 1', phase = 'Pagi', weather = 'Cerah'] = label.split(' · ');
+  const [day = 'Hari 1', phase = 'Pagi', weather = 'Cerah', time = ''] = label.split(' · ');
   document.getElementById('clock-day').textContent = day;
-  document.getElementById('clock-phase').textContent = phase;
+  document.getElementById('clock-phase').textContent = time + ' ' + phase;
   document.getElementById('weather-name').textContent = weather;
   const weatherIcon = document.getElementById('weather-icon');
   const name = weather.toLowerCase();
-  weatherIcon.src = icon(name.includes('badai') ? 'ui_storm' : name.includes('hujan') ? 'ui_rain' : 'ui_sun');
+  weatherIcon.src = icon(name.includes('petir') ? 'ui_storm' : name.includes('salju') ? 'ui_snow' : name.includes('angin') ? 'ui_wind' : name.includes('hujan') ? 'ui_rain' : 'ui_sun');
   weatherIcon.alt = weather;
   if (tint) tint.dataset.phase = phase;
 }
