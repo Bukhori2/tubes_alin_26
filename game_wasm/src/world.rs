@@ -1556,6 +1556,8 @@ mod tests {
                 focus: Vec2::ZERO,
                 yaw,
                 zoom: 1.0,
+                view_w: crate::render::VIEW_W as f32,
+                view_h: crate::render::VIEW_H as f32,
             };
             let (_, before_y) = camera.project(world.player.pos.x, world.player.pos.y);
 

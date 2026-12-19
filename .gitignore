@@ -10,3 +10,6 @@ server/game.db
 
 # Hasil build crate linalg
 linalg/target/
+
+# Cache unduhan generator LPC saat build ulang sprite
+.lpc-cache/

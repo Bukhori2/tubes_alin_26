@@ -105,8 +105,10 @@ terakhir menentukan ending.
 ├── migrations/              # Skema SQLite
 ├── public/                  # Halaman game (canvas + HUD) & paket WASM
 ├── assets/sprites/          # Sprite PNG hasil generator
+│   └── lpc/                 # Sheet karakter LPC 4 arah + CREDITS.md
 ├── tools/gen_sprites.py     # Generator sprite (Pillow)
-└── docs/                    # GDD, World Bible, daftar item & crafting
+├── tools/build_lpc_characters.py # Komposisi sheet karakter LPC
+└── docs/                    # GDD, World Bible, item & crafting, panduan sprite
 ```
 
 ## Aljabar linear
@@ -157,6 +159,27 @@ Setiap objek digambar sebagai tumpukan irisan sprite 2D:
 - Depth sorting antarobjek memakai `y` pangkal objek (lapisan paling bawah),
   bukan lapisan teratas.
 
+## Karakter LPC
+
+Pemain dan empat NPC (Mira, Toran, Sela, Nyx) memakai sheet karakter dari
+[Universal LPC Spritesheet Character Generator](https://liberatedpixelcup.github.io/Universal-LPC-Spritesheet-Character-Generator/).
+Sheet idle (`128×256`, 2 frame) dan walk (`576×256`, 9 frame) punya empat baris
+arah `up/left/down/right` dengan frame 64×64. Renderer memilih baris arah dari
+gerak layar dan frame animasi (walk siklus 8 FPS, idle 2 frame).
+
+Sheet dibangun ulang oleh `tools/build_lpc_characters.py`. Atribusi penulis dan
+lisensi tiap layer ada di `assets/sprites/lpc/CREDITS.md` dan wajib
+ditampilkan/disertakan bersama game. Panduan lengkap mengganti/menambah sprite
+ada di [`docs/SPRITE-GUIDE.md`](docs/SPRITE-GUIDE.md).
+
+## Resolusi dinamis
+
+Canvas menutup penuh viewport tanpa border atau letterbox. `public/index.html`
+menghitung resolusi internal dari rasio jendela (sisi pendek 180 px, sisi
+panjang maks 720 px) lalu memanggil `GameEngine::resize(w, h)`; `Camera` dan
+scene memakai `canvas.w`/`canvas.h`, sehingga dunia membentang penuh mengikuti
+jendela. Renderer Godot Web opsional tetap memakai buffer 320×180.
+
 ## API server
 
 | Endpoint | Keterangan |
@@ -171,7 +194,7 @@ engine di tabel `player_saves`.
 
 - Sprite dibuat dengan palet terbatas (`assets/sprites/palette.json`) dan bisa
   dirapikan di Aseprite.
-- 81 unit test engine lulus (`cargo test` di `game_wasm/`), ditambah test
+- 94 unit test engine lulus (`cargo test` di `game_wasm/`), ditambah test
   library `linalg/`.
 - Save versi lama tetap bisa dimuat: field baru memakai nilai default.
 - Ini prototipe inti; konten penuh mengikuti dokumen di `docs/`.
