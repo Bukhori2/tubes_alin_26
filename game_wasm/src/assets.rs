@@ -103,6 +103,8 @@ impl Animation {
 
 pub struct Assets {
     pub lumi: crate::lumi::Lumi,
+    pub residents: std::collections::HashMap<&'static str, crate::cast::Strip>,
+    pub cast: crate::cast::Cast,
     pub npcs: [LpcSheet; 4],
     pub slime_idle: Sprite,
     pub slime_hop: Sprite,
@@ -132,6 +134,8 @@ impl Assets {
     pub fn load() -> Self {
         Self {
             lumi: crate::lumi::Lumi::load(),
+            cast: crate::cast::Cast::load(),
+            residents: crate::cast::residents(),
             npcs: [
                 LpcSheet::new(
                     png_asset!("lpc/mira_idle.png"),

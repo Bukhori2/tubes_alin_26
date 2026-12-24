@@ -118,6 +118,9 @@ pub struct Plot {
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Enemy {
+    /// Row of the creature atlas. Legacy encounters retain their original art.
+    #[serde(default)]
+    pub form: Option<u8>,
     pub x: f32,
     pub z: f32,
     pub hp: i32,
@@ -139,6 +142,8 @@ pub struct Drop {
 }
 
 pub struct World {
+    pub impact: Option<(u8, f32)>,
+    pub wild_cooldown: [f32; 3],
     pub journal: crate::expedition::Journal,
     pub dash_left: f32,
     pub dash_direction: Vec2,
@@ -202,6 +207,8 @@ impl World {
             });
         }
         Self {
+            impact: None,
+            wild_cooldown: [0.; 3],
             state: GameState {
                 hp: 10,
                 max_hp: 10,
@@ -384,6 +391,7 @@ impl World {
         }
         let dt = dt.min(0.1);
         self.elapsed += dt;
+        self.impact = self.impact.and_then(|(id, age)| (age + dt < 0.6).then_some((id, age + dt)));
 
         // Waktu dunia (dan cuaca setiap tiga jam).
         self.weather.set_care(self.garden_care());
@@ -489,10 +497,32 @@ impl World {
         let player_pos = self.player.pos;
         let mut rng = self.rng.get();
         let mut damage_taken = 0;
+        let mut element = 0;
+        self.update_wildlife(dt);
         for enemy in &mut self.enemies {
-            if self.in_abyss {
+            if self.in_abyss || enemy.form.is_some() {
+                if !self.in_abyss {
+                    let here = Vec2::new(enemy.x, enemy.z);
+                    let Some(home) = enemy.form.and_then(|id| crate::cast::DENS.get(id as usize)) else {
+                        continue;
+                    };
+                    // Stay outside settlements even when a player retreats into town.
+                    if home.distance_to(player_pos) > 9. || here.distance_to(*home) > 10. {
+                        enemy.tactics.phase = crate::combat::Phase::Approach;
+                        let delta = home.sub(here);
+                        let step = delta.normalize_or_zero().scale((dt * 3.).min(delta.norm()));
+                        enemy.x += step.x;
+                        enemy.z += step.y;
+                        enemy.hit_flash = (enemy.hit_flash - dt).max(0.);
+                        continue;
+                    }
+                }
                 if enemy.tick_tactics(dt, player_pos, &mut self.bolts, layer(self.depth).boss_hp) {
-                    damage_taken = damage_taken.max(if enemy.boss { 3 } else { 2 });
+                    let amount = if enemy.boss { 3 } else { 2 };
+                    if amount > damage_taken {
+                        damage_taken = amount;
+                        element = enemy.element();
+                    }
                 }
                 continue;
             }
@@ -515,7 +545,7 @@ impl World {
             enemy.hit_flash = (enemy.hit_flash - dt).max(0.0);
             if distance < ENEMY_ATTACK_RANGE && enemy.atk_cd <= 0.0 {
                 enemy.atk_cd = ENEMY_ATTACK_CD;
-                damage_taken = damage_taken.max(1);
+                if damage_taken == 0 { damage_taken = 1; element = 5; }
             }
         }
         self.bolts.retain_mut(|b| {
@@ -525,20 +555,22 @@ impl World {
             let hit = offset.sub(delta.scale(t)).norm() < 0.8;
             b.pos = b.pos.add(delta);
             b.life -= dt;
-            if hit {
-                damage_taken = damage_taken.max(2);
+            if hit && damage_taken < 2 {
+                damage_taken = 2;
+                element = b.element;
             }
             !hit && b.life > 0.
         });
         self.rng.set(rng);
-        if damage_taken > 0 {
+        if damage_taken > 0 && self.player.invuln <= 0. {
+            self.impact = Some((element, 0.));
             self.damage_player(damage_taken);
         }
 
         // Spawn malam hari di sekitar portal.
         let night = self.time_label() == "Malam";
         self.spawn_timer -= dt;
-        if !self.in_abyss && night && self.spawn_timer <= 0.0 && self.enemies.len() < MAX_ENEMIES {
+        if !self.in_abyss && night && self.spawn_timer <= 0.0 && self.enemies.iter().filter(|e| e.form.is_none()).count() < MAX_ENEMIES {
             self.spawn_timer = 5.0;
             let ox = (self.rng_next() - 0.5) * 14.0;
             let oz = (self.rng_next() - 0.5) * 14.0;
@@ -581,6 +613,7 @@ impl World {
         std::mem::swap(&mut self.drops, &mut self.inactive_drops);
         std::mem::swap(&mut self.state.wave_active, &mut self.inactive_wave);
         self.bolts.clear();
+        self.impact = None;
         self.drift = Vec2::ZERO;
         self.dash_left = 0.;
         self.player.attack_cd = 0.;
@@ -596,6 +629,11 @@ impl World {
     pub fn interact(&mut self) {
         if let Some(note) = self.trail_note() {
             self.toast(note);
+            return;
+        }
+        if self.deer_visible() && self.player.pos.distance_to(crate::cast::DEER) < 2.5 {
+            self.impact = Some((11, 0.));
+            self.toast("Rusa lentera · Cahaya tanduknya menuntunmu pulang.");
             return;
         }
         if self.at_memorial() {
@@ -623,6 +661,8 @@ impl World {
                 && !self.has_boss()
             {
                 self.start_wave();
+            } else if let Some(npc) = self.nearest_npc() {
+                self.talk_to(npc.id);
             }
             return;
         }
@@ -705,15 +745,19 @@ impl World {
         .map(|(station, _)| station)
     }
 
+    pub fn npc_on_map(&self, npc: &crate::systems::NpcDef) -> bool {
+        npc.abyss_depth == self.in_abyss.then_some(self.depth)
+    }
+
     fn nearest_npc(&self) -> Option<&'static crate::systems::NpcDef> {
         let station_distance = [WORKBENCH_POS, FURNACE_POS, ALTAR_POS]
             .iter()
             .map(|&(x, z)| Vec2::new(x, z).distance_to(self.player.pos))
             .fold(f32::INFINITY, f32::min);
-        NPCS.iter()
+        NPCS.iter().filter(|npc| self.npc_on_map(npc))
             .filter(|npc| {
                 let d = self.npc_pos(npc).distance_to(self.player.pos);
-                d < INTERACT_NPC_RANGE && d <= station_distance
+                d < INTERACT_NPC_RANGE && (self.in_abyss || d <= station_distance)
             })
             .min_by(|a, b| {
                 self.npc_pos(a)
@@ -847,10 +891,7 @@ impl World {
     }
 
     pub fn talk_to(&mut self, npc_id: &str) {
-        if self.in_abyss {
-            return;
-        }
-        let Some(npc) = npc_def(npc_id) else { return };
+        let Some(npc) = npc_def(npc_id).filter(|npc| self.npc_on_map(npc)) else { return };
         if npc_id == "toran" && self.journal.contract == 1 && self.state.wheat >= 2 {
             self.state.wheat -= 2;
             self.journal.contract = 2;
@@ -941,7 +982,7 @@ impl World {
             {
                 continue;
             }
-            if self.in_abyss
+            if (self.in_abyss || enemy.form.is_some())
                 && enemy.tactics.kind == crate::combat::Kind::Guard
                 && enemy.tactics.phase != crate::combat::Phase::Recover
             {
@@ -963,6 +1004,7 @@ impl World {
         }
         for index in defeated.into_iter().rev() {
             let enemy = self.enemies.remove(index);
+            if let Some(id @ 0..=2) = enemy.form { self.wild_cooldown[id as usize] = 60.; }
             self.drops.push(Drop {
                 x: enemy.x,
                 z: enemy.z,
@@ -1079,9 +1121,13 @@ impl World {
             return;
         }
         self.state.wave_active = true;
-        for _ in 0..3 {
+        for role in 0..3 {
             let angle = self.rng_next() * std::f32::consts::TAU;
             self.spawn_slime(angle.cos() * 4.0, ABYSS_ALTAR_Z + angle.sin() * 4.0, true);
+            if self.in_abyss {
+                let enemy = self.enemies.last_mut().unwrap();
+                enemy.form = Some(((self.depth+1)*4+role) as u8);
+            }
         }
         self.toast("Gelombang kedalaman dimulai!");
     }
@@ -1094,9 +1140,10 @@ impl World {
         self.toast("Latihan Lumi · Klik kiri untuk menyerang");
     }
 
-    fn spawn_slime(&mut self, x: f32, z: f32, from_wave: bool) {
+    pub(crate) fn spawn_slime(&mut self, x: f32, z: f32, from_wave: bool) {
         let hp = layer(self.depth).enemy_hp;
         self.enemies.push(Enemy {
+            form: None,
             x,
             z,
             hp,
@@ -1117,9 +1164,10 @@ impl World {
         });
     }
 
-    fn spawn_boss(&mut self) {
+    pub(crate) fn spawn_boss(&mut self) {
         let boss = layer(self.depth);
         self.enemies.push(Enemy {
+            form: self.in_abyss.then_some(((self.depth+1)*4+3) as u8),
             x: 0.0,
             z: ABYSS_ALTAR_Z,
             hp: boss.boss_hp,
@@ -1143,6 +1191,7 @@ impl World {
         let boss = layer(self.depth);
         self.state.crystal += boss.reward_crystal;
         self.cleared[self.depth] = true;
+        self.bolts.clear();
         if self.depth >= FINAL_DEPTH {
             let abbys = self.relations.get("nyx");
             let empire = self.relations.get("sela");
@@ -1170,6 +1219,7 @@ impl World {
         self.state.hp -= mitigated;
         if self.state.hp <= 0 {
             self.state.hp = self.state.max_hp;
+            self.impact = None;
             if self.in_abyss {
                 self.switch_map();
             }
@@ -1268,6 +1318,9 @@ impl World {
         if self.trail_note().is_some() {
             return "E · Baca petunjuk lokasi".into();
         }
+        if self.deer_visible() && self.player.pos.distance_to(crate::cast::DEER) < 2.5 {
+            return "E · Sapa rusa lentera".into();
+        }
         if self.at_memorial() {
             return "E · Baca prasasti Taman Kenangan".into();
         }
@@ -1291,6 +1344,9 @@ impl World {
                 && !self.has_boss()
             {
                 return "E · Tantangan: +3 kristal, lalu boss. Kalah: pulang ke pondok.".into();
+            }
+            if let Some(npc) = self.nearest_npc() {
+                return format!("E · Bicara dengan {}", npc.name);
             }
             if self.near_prism() {
                 return "M · Prisma: proyeksikan dan transformasikan vektor".into();
@@ -1495,6 +1551,9 @@ impl World {
         self.dash_left = 0.;
         self.drift = Vec2::ZERO;
         self.bolts.clear();
+        self.impact = None;
+        self.player.invuln = 0.;
+        self.wild_cooldown = [0.; 3];
         self.journal = save.expedition.clone();
         // Keep players already inside the old clinic at the relocated door.
         if self.journal.clinic
@@ -1541,6 +1600,25 @@ impl Default for World {
 mod tests {
     use super::*;
     use crate::river::{RIVER_CENTER_X, RIVER_HALF_WIDTH};
+
+    #[test]
+    fn themed_residents_have_sprites_and_can_be_met_on_their_maps() {
+        let assets = crate::assets::Assets::load();
+        assert_eq!(assets.residents.len(), 36);
+        for id in assets.residents.keys() {
+            let npc = npc_def(id).unwrap();
+            let mut world = World::new();
+            world.in_abyss = npc.abyss_depth.is_some();
+            world.depth = npc.abyss_depth.unwrap_or(0);
+            world.player.pos = world.npc_pos(npc);
+            assert!(world.prompt().contains(npc.name), "{}: {}", id, world.prompt());
+            world.interact();
+            assert_eq!(world.toast_visible(), npc.greeting);
+            assert_eq!(world.relations.get(id), 1);
+            world.in_abyss = !world.in_abyss;
+            assert!(!world.npc_on_map(npc));
+        }
+    }
 
     #[test]
     fn menanam_menghabiskan_benih_dan_memanen_memberi_hasil() {

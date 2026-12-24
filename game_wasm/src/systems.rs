@@ -326,6 +326,7 @@ impl QuestLog {
 // --------------------------------------------------------------------- NPC
 
 pub struct NpcDef {
+    pub abyss_depth: Option<usize>,
     pub id: &'static str,
     pub name: &'static str,
     pub faction: &'static str,
@@ -335,10 +336,46 @@ pub struct NpcDef {
 }
 
 pub const NPCS: &[NpcDef] = &[
-    NpcDef { id: "mira", name: "Mira", faction: "Hollowmere", greeting: "Hasil panenmu selalu laku di kiosku.", x: 24.0, z: -16.0 },
-    NpcDef { id: "toran", name: "Toran", faction: "Hollowmere", greeting: "Bawa kristal, aku akan menempa gear untukmu.", x: 52.0, z: -20.0 },
-    NpcDef { id: "sela", name: "Sela", faction: "Kekaisaran", greeting: "Gerbang kedalaman tidak untuk orang sembarangan.", x: -84.0, z: 40.0 },
-    NpcDef { id: "nyx", name: "Nyx", faction: "Abbys", greeting: "Permukaan masih hangat... aku merindukannya.", x: -112.0, z: 12.0 },
+    NpcDef { abyss_depth: None, id: "mira", name: "Mira", faction: "Hollowmere", greeting: "Hasil panenmu selalu laku di kiosku.", x: 24.0, z: -16.0 },
+    NpcDef { abyss_depth: None, id: "toran", name: "Toran", faction: "Hollowmere", greeting: "Bawa kristal, aku akan menempa gear untukmu.", x: 52.0, z: -20.0 },
+    NpcDef { abyss_depth: None, id: "sela", name: "Sela", faction: "Kekaisaran", greeting: "Gerbang kedalaman tidak untuk orang sembarangan.", x: -84.0, z: 40.0 },
+    NpcDef { abyss_depth: None, id: "nyx", name: "Nyx", faction: "Abbys", greeting: "Permukaan masih hangat... aku merindukannya.", x: -112.0, z: 12.0 },
+    NpcDef { abyss_depth: None, id: "herbalist", name: "Rani · Peramu herba", faction: "Hollowmere", greeting: "Petik daun setelah embun surut. Daun yang kering lebih awet di tas.", x: -196., z: 176. },
+    NpcDef { abyss_depth: None, id: "potter", name: "Banu · Perajin gerabah", faction: "Hollowmere", greeting: "Dengar bunyi kendi ini? Tanah yang matang berdenting jernih.", x: 12., z: -8. },
+    NpcDef { abyss_depth: None, id: "beekeeper", name: "Ayu · Peternak lebah", faction: "Hollowmere", greeting: "Lebahku mengikuti bunga di pinggir kebun. Jalan pelan supaya mereka tenang.", x: 176., z: 184. },
+    NpcDef { abyss_depth: None, id: "baker", name: "Ratih · Pembuat roti", faction: "Hollowmere", greeting: "Roti pagi ini pakai gandum lembah. Mira selalu menyisakan sekarung untukku.", x: 118., z: -8. },
+    NpcDef { abyss_depth: None, id: "cartographer", name: "Lintang · Pembuat peta", faction: "Ekspedisi", greeting: "Aku menandai tikungan sungai dulu. Setelah itu jalan pulang mudah digambar.", x: -187., z: -148. },
+    NpcDef { abyss_depth: None, id: "climber", name: "Dara · Pemandu tebing", faction: "Ekspedisi", greeting: "Simpul delapan ini mudah diperiksa bahkan saat tanganku dingin.", x: -196., z: -157. },
+    NpcDef { abyss_depth: Some(2), id: "geologist", name: "Giri · Ahli batuan", faction: "Ekspedisi", greeting: "Lihat rongga ungu di batu ini. Di luar dingin, di dalamnya masih hangat.", x: -16., z: 30. },
+    NpcDef { abyss_depth: None, id: "signaler", name: "Suri · Pemberi sinyal", faction: "Ekspedisi", greeting: "Satu lambaian untuk rombongan datang. Dua untuk jalan yang tertutup.", x: -203., z: -145. },
+    NpcDef { abyss_depth: Some(3), id: "listener", name: "Nada · Pendengar gema", faction: "Gema Abyss", greeting: "Lonceng es itu menjawab selangkah lebih lambat. Dengarkan sesudah bunyinya reda.", x: 22., z: 27. },
+    NpcDef { abyss_depth: Some(1), id: "ferryman", name: "Arun · Pengemudi perahu", faction: "Gema Abyss", greeting: "Perhatikan bayang dayung di air. Arus di tepi lebih kuat dari kelihatannya.", x: 19., z: 31. },
+    NpcDef { abyss_depth: Some(0), id: "gardener", name: "Spora · Penjaga jamur", faction: "Gema Abyss", greeting: "Padamkan lampu sebentar. Tudung jamur ini menyimpan cahayanya sendiri.", x: -18., z: 22. },
+    NpcDef { abyss_depth: Some(4), id: "archivist", name: "Tala · Arsiparis bintang", faction: "Gema Abyss", greeting: "Bintang di buku ini kupetakan dari pantulannya di langit-langit gua.", x: 6., z: -42. },
+    NpcDef { abyss_depth: None, id: "jati", name: "Pak Jati · Penjaga makam", faction: "Hollowmere", greeting: "Saat gelap, ikuti lentera di tanduk rusa. Ia menjaga jalan ke makam.", x: -16., z: 27. },
+    NpcDef { abyss_depth: None, id: "laras", name: "Laras · Florista", faction: "Hollowmere", greeting: "Kamboja putih untuk Taman Kenangan. Ambil setangkai saat lewat.", x: 130., z: -8. },
+    NpcDef { abyss_depth: None, id: "bayu", name: "Bayu · Kurir", faction: "Hollowmere", greeting: "Kirimanku hari ini menuju pasar di timur. Cari gerobak bunga Laras.", x: 5., z: -11. },
+    NpcDef { abyss_depth: None, id: "darto", name: "Pak Darto · Nelayan", faction: "Hollowmere", greeting: "Dari tepi sini kau bisa melihat kristal hanyut. Tunggu di hilir.", x: -30., z: -4. },
+    NpcDef { abyss_depth: Some(0), id: "rima", name: "Bu Rima · Ahli jamur", faction: "Ekspedisi", greeting: "Jamur jingga tumbuh di kayu tua. Hindari kepulan hijau katak.", x: -29., z: -25. },
+    NpcDef { abyss_depth: Some(0), id: "wira", name: "Wira · Penebang", faction: "Ekspedisi", greeting: "Kayu berlubang ini tempat kumbang bersembunyi. Tunggu ia kelelahan.", x: -24., z: 28. },
+    NpcDef { abyss_depth: Some(0), id: "pipit", name: "Pipit · Pedagang bibit", faction: "Ekspedisi", greeting: "Kukumpulkan benih di bawah jamur payung. Simpan di tempat teduh.", x: 17., z: 28. },
+    NpcDef { abyss_depth: Some(0), id: "kirana", name: "Kirana · Pemanah", faction: "Ekspedisi", greeting: "Begitu arah terjangan tampak, bergeraklah menyamping.", x: 6., z: 35. },
+    NpcDef { abyss_depth: Some(1), id: "bima", name: "Bima · Penyelam", faction: "Ekspedisi", greeting: "Di dasar mata air ada batu yang memantulkan cahaya dua kali.", x: -26., z: -33. },
+    NpcDef { abyss_depth: Some(1), id: "intan", name: "Intan · Pemotong permata", faction: "Ekspedisi", greeting: "Prisma kepiting paling rapuh setelah ia selesai menyerang.", x: -27., z: 16. },
+    NpcDef { abyss_depth: Some(1), id: "sena", name: "Sena · Tabib", faction: "Ekspedisi", greeting: "Isi bekalmu sebelum ke altar. Ramuan bisa menyelamatkanmu.", x: 30., z: 31. },
+    NpcDef { abyss_depth: Some(1), id: "lira", name: "Lira · Pemain harpa", faction: "Ekspedisi", greeting: "Dengar nada tinggi itu? Ubur-ubur sedang membidikmu.", x: 7., z: 34. },
+    NpcDef { abyss_depth: Some(2), id: "diah", name: "Diah · Pengawas tungku", faction: "Ekspedisi", greeting: "Tunggu bara redup sebelum mendekati tungku raksasa.", x: -29., z: -7. },
+    NpcDef { abyss_depth: Some(2), id: "bram", name: "Bram · Penambang", faction: "Ekspedisi", greeting: "Ikuti bekas roda troli ke tambang. Hindari jalur salamander.", x: -22., z: 36. },
+    NpcDef { abyss_depth: Some(2), id: "aska", name: "Aska · Medis", faction: "Ekspedisi", greeting: "Jangan habiskan stamina di pinggir gua. Sisakan untuk mengelak.", x: 6., z: 34. },
+    NpcDef { abyss_depth: Some(2), id: "raka", name: "Raka · Penjaga menara", faction: "Ekspedisi", greeting: "Saat tandukku berbunyi, jauhi jalur gulungan armadilo.", x: 23., z: -35. },
+    NpcDef { abyss_depth: Some(3), id: "damar", name: "Damar · Penjerat", faction: "Ekspedisi", greeting: "Jejak yang berakhir mendadak berarti lynx sudah melompat.", x: -29., z: -30. },
+    NpcDef { abyss_depth: Some(3), id: "sekar", name: "Sekar · Penjaga lilin", faction: "Ekspedisi", greeting: "Cahaya lilin menandai jalan pulang dari aula.", x: -25., z: 24. },
+    NpcDef { abyss_depth: Some(3), id: "nila", name: "Nila · Pembawa genta", faction: "Ekspedisi", greeting: "Satu bunyi untuk datang, dua untuk kembali. Dengarkan gemanya.", x: 28., z: 33. },
+    NpcDef { abyss_depth: Some(3), id: "tara", name: "Tara · Kesatria", faction: "Ekspedisi", greeting: "Lantai licin membuat langkahmu panjang. Berhentilah lebih awal.", x: 6., z: 34. },
+    NpcDef { abyss_depth: Some(4), id: "astri", name: "Astri · Astronom", faction: "Ekspedisi", greeting: "Cari rasi bercabang di atas observatorium. Itu tanda Rootwarden.", x: -6., z: -42. },
+    NpcDef { abyss_depth: Some(4), id: "jalu", name: "Jalu · Pemandu", faction: "Ekspedisi", greeting: "Jalur tengah lebih aman untuk memulihkan stamina.", x: -30., z: 0. },
+    NpcDef { abyss_depth: Some(4), id: "awan", name: "Resi Awan · Peramal", faction: "Ekspedisi", greeting: "Peti yang bergerak sendiri punya gigi. Mundur saat tutupnya terbuka.", x: 6., z: 34. },
+    NpcDef { abyss_depth: Some(4), id: "maya", name: "Maya · Penenun", faction: "Ekspedisi", greeting: "Benang perak membuat ujung jubah tetap tampak di balik kabut.", x: 25., z: 28. },
 ];
 
 pub fn npc_def(id: &str) -> Option<&'static NpcDef> {

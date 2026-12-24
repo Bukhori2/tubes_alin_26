@@ -30,6 +30,8 @@ pub struct Bolt {
     pub pos: Vec2,
     pub velocity: Vec2,
     pub life: f32,
+    #[serde(default)]
+    pub element: u8,
 }
 impl Enemy {
     pub fn tick_tactics(
@@ -41,6 +43,7 @@ impl Enemy {
     ) -> bool {
         let to = player.sub(Vec2::new(self.x, self.z));
         let distance = to.norm();
+        let element = self.element();
         let t = &mut self.tactics;
         t.timer -= dt;
         self.hit_flash = (self.hit_flash - dt).max(0.);
@@ -53,7 +56,11 @@ impl Enemy {
                     velocity = to.normalize_or_zero().scale(2.6)
                 } else {
                     t.phase = Phase::Aim;
-                    t.aim = to.normalize_or_zero();
+                    t.aim = if distance > 0.001 {
+                        to.normalize_or_zero()
+                    } else {
+                        Vec2::new(0., 1.)
+                    };
                     t.timer = if self.boss && self.hp <= boss_hp / 2 {
                         0.55
                     } else {
@@ -69,18 +76,27 @@ impl Enemy {
                         pos: Vec2::new(self.x, self.z),
                         velocity: t.aim.scale(11.),
                         life: 1.6,
+                        element,
                     });
                 }
             }
             Phase::Strike => {
                 if t.kind != Kind::Shooter {
                     velocity = t.aim.scale(if t.kind == Kind::Guard { 6. } else { 14. });
-                    hit = distance < 1.6;
+                    hit = distance < 1.6
+                        && (distance < 0.35 || t.aim.dot(to.normalize_or_zero()) > 0.);
                 }
-                if t.timer <= 0. {
+                // On contact, recoil along the locked approach instead of passing through Lumi.
+                if hit {
+                    velocity = t.aim.scale(-4.);
+                }
+                if hit || t.timer <= 0. {
                     t.phase = Phase::Recover;
                     t.timer = 1.;
                 }
+            }
+            Phase::Recover if t.timer > 0.8 && t.kind != Kind::Shooter => {
+                velocity = t.aim.scale(-4.);
             }
             Phase::Recover if t.timer <= 0. => {
                 t.phase = Phase::Approach;
@@ -97,8 +113,13 @@ impl Enemy {
             }
             _ => {}
         }
-        self.x = (self.x + velocity.x * dt).clamp(-ABYSS_LIMIT, ABYSS_LIMIT);
-        self.z = (self.z + velocity.y * dt).clamp(-ABYSS_LIMIT, ABYSS_LIMIT);
+        let limit = if self.form.is_some_and(|id| id < 4) {
+            crate::world::WORLD_LIMIT
+        } else {
+            ABYSS_LIMIT
+        };
+        self.x = (self.x + velocity.x * dt).clamp(-limit, limit);
+        self.z = (self.z + velocity.y * dt).clamp(-limit, limit);
         hit
     }
 }

@@ -55,8 +55,9 @@ export function setupJournal(getEngine,onOpen){
   function refresh(){
     state=info();state.layout=JSON.parse(getEngine().landscape_json());const npcs=JSON.parse(getEngine().get_npcs_json());
     points=state.abyss?['Pulang','Altar','Prisma','Gerbang'].map((name,i)=>[name,...state.abyssSites[i]]):
-      [...state.sites.map(s=>[s[0],s[2],s[3]]),['Portal Abyss',...state.portal],['Kebun',...state.farm],['Jembatan',state.river[0],state.river[2]],...npcs.map(n=>[n.name,n.x,n.z])];
-    points.push(...state.layout.stops);
+      [...state.sites.map(s=>[s[0],s[2],s[3]]),['Portal Abyss',...state.portal],['Kebun',...state.farm],['Jembatan',state.river[0],state.river[2]]];
+    points.push(...npcs.map(n=>[n.name,n.x,n.z]));
+    points.push(...state.layout.stops, ...JSON.parse(getEngine().wildlife_json()));
     if(!state.abyss){
       for(const [name,x,z] of JSON.parse(getEngine().entrances_json())){
         points.push([name+' ('+x+', '+z+')',x,z]);

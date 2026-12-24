@@ -78,7 +78,11 @@ impl World {
         let home = match npc.id {
             "mira" => Vec2::new(37., 38.),
             "toran" => Vec2::new(208., -166.),
-            _ => return Vec2::new(npc.x, npc.z),
+            _ => {
+                // A short out-and-back patrol with pauses at both ends.
+                let (offset, _) = crate::cast::patrol(npc, self.elapsed);
+                return Vec2::new(npc.x + offset, npc.z);
+            }
         };
         // Outbound and return trips stay on the east side of the river.
         let away = if t < 0.24 {
