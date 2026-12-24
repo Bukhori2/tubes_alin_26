@@ -96,7 +96,6 @@ pub(super) fn village_details<'a>(
         sheet: &a.npcs[0],
         direction: Direction::Down,
         moving: false,
-        scale: 0.40,
         phase: 0.25,
     });
     put(3., 2.2, &a.village_well, 1.12);
@@ -167,7 +166,6 @@ pub(super) fn village_details<'a>(
                 Direction::Left
             },
             moving: true,
-            scale: 0.41,
             phase: z * 0.1,
         });
         put(x + 3. + (t * 1.5).sin() * 2., z + 5., &v["rabbit"], 0.94);
@@ -276,7 +274,6 @@ pub(super) fn district<'a>(
             Direction::Left
         },
         moving: true,
-        scale: 0.41,
         phase: i as f32 * 0.3,
     });
     characters.push(CharacterDraw {
@@ -285,7 +282,6 @@ pub(super) fn district<'a>(
         sheet: &a.npcs[0],
         direction: Direction::Down,
         moving: false,
-        scale: 0.38,
         phase: i as f32 * 0.6,
     });
     for s in [-1., 1.] {
@@ -321,7 +317,12 @@ pub(super) fn depth_details<'a>(
     let v = &a.village;
     let relic = &a.abyss_relic[n];
     let life = a.depth_life[n].frame(w.elapsed * 3.);
-    let mut place = |x, z, sprite: &'a Sprite, scale| {
+    let mut place = |x:f32, z:f32, sprite: &'a Sprite, scale| {
+        // Keep the NPC patrol corridor and the ground immediately in front clear.
+        if crate::systems::NPCS.iter().any(|npc| w.npc_on_map(npc)
+            && (npc.x - x).abs() < 2.5 && (-1.0..3.2).contains(&(z - npc.z))) {
+            return;
+        }
         push(
             stacks,
             cam,
@@ -509,6 +510,7 @@ pub(super) fn highlights(
                 );
             }
         } else if night > 0.04
+            && !matches!((sprite.w,sprite.h), (64,64) | (72,72))
             && sprite.w > 38
             && sprite.h > 30
             && !is(&a.tree)

@@ -38,7 +38,6 @@ struct CharacterDraw<'a> {
     sheet: &'a LpcSheet,
     direction: Direction,
     moving: bool,
-    scale: f32,
     phase: f32,
 }
 
@@ -200,7 +199,7 @@ pub fn render(world: &World, assets: &Assets, canvas: &mut Canvas) {
         }
     }
 
-    if world.in_abyss {
+    if world.in_abyss || world.enemies.iter().any(|e| e.form.is_some()) {
         use crate::combat::{Kind, Phase};
         for enemy in &world.enemies {
             let pos = Vec2::new(enemy.x, enemy.z);
@@ -215,7 +214,7 @@ pub fn render(world: &World, assets: &Assets, canvas: &mut Canvas) {
                         &cam,
                         pos.add(enemy.tactics.aim.scale(i as f32 * 0.72)),
                         Vec2::new(0.16, 0.16),
-                        [255, 205, 108, 255],
+                        crate::cast::tint(enemy.element()),
                         1.,
                     );
                 }
@@ -226,15 +225,6 @@ pub fn render(world: &World, assets: &Assets, canvas: &mut Canvas) {
             if enemy.boss && enemy.hp <= crate::depth::layer(world.depth).boss_hp / 2 {
                 canvas.draw_world_ring(&cam, pos, 2.1, 2.25, [254, 165, 103, 255], 1.);
             }
-        }
-        for bolt in &world.bolts {
-            canvas.draw_world_ellipse(
-                &cam,
-                bolt.pos,
-                Vec2::new(0.38, 0.38),
-                [255, 206, 123, 255],
-                1.,
-            );
         }
     }
     // Ground contact is tied to world positions, including airborne enemies.
@@ -271,6 +261,20 @@ pub fn render(world: &World, assets: &Assets, canvas: &mut Canvas) {
     let mut stacks: Vec<StackDraw> = Vec::with_capacity(220);
 
     draw_frontier(&mut stacks, &cam, assets, world);
+    for npc in crate::systems::NPCS.iter().filter(|npc| world.npc_on_map(npc)) {
+        if let Some(strip) = assets.residents.get(npc.id) {
+            let moving = crate::cast::patrol(npc, world.elapsed).1;
+            let frame = if moving { (world.elapsed * 10.) as usize } else { 0 };
+            push(&mut stacks, &cam, world.npc_pos(npc), SpriteStack {
+                sprite: strip.pose(frame), layers: 1, spacing: 0., scale: 0.75, base_shade: 1.,
+            }, 0., 0., -3. * cam.zoom);
+        }
+    }
+    if world.deer_visible() {
+        push(&mut stacks, &cam, crate::cast::DEER, SpriteStack {
+            sprite: assets.cast.deer(world), layers: 1, spacing: 0., scale: 0.88, base_shade: 1.,
+        }, 0., 0., 7. * -cam.zoom);
+    }
     if world.in_abyss {
         use crate::world::{ABYSS_ALTAR_Z, ABYSS_EXIT_Z};
         let life = &assets.depth_life[world.depth];
@@ -416,7 +420,10 @@ pub fn render(world: &World, assets: &Assets, canvas: &mut Canvas) {
     }
     let hopping = (world.elapsed * 6.0).sin() > 0.0;
     for enemy in &world.enemies {
-        let sprite = if world.in_abyss || enemy.boss {
+        let creature = assets.cast.creature(enemy, world);
+        let sprite = if let Some(sprite) = creature {
+            sprite
+        } else if world.in_abyss || enemy.boss {
             let role = if enemy.boss {
                 3
             } else {
@@ -432,7 +439,9 @@ pub fn render(world: &World, assets: &Assets, canvas: &mut Canvas) {
         } else {
             &assets.slime_idle
         };
-        let (layers, scale) = if enemy.boss {
+        let (layers, scale) = if creature.is_some() {
+            (1, if enemy.boss { 1.15 } else { 0.84 })
+        } else if enemy.boss {
             (3, 1.4)
         } else if world.in_abyss {
             (2, 1.1)
@@ -452,7 +461,12 @@ pub fn render(world: &World, assets: &Assets, canvas: &mut Canvas) {
             },
             0.0,
             (enemy.hit_flash / 0.15).clamp(0.0, 1.0),
-            if world.in_abyss && enemy.tactics.kind == crate::combat::Kind::Shooter {
+            if creature.is_some() {
+                let step = if enemy.tactics.phase == crate::combat::Phase::Approach {
+                    (world.elapsed * 8. + enemy.x).sin().abs() * 2.
+                } else { 0. };
+                (step - 8. * scale) * cam.zoom
+            } else if world.in_abyss && enemy.tactics.kind == crate::combat::Kind::Shooter {
                 (world.elapsed * 4.0 + enemy.x).sin() * 1.5 + 2.
             } else {
                 0.
@@ -551,9 +565,10 @@ pub fn render(world: &World, assets: &Assets, canvas: &mut Canvas) {
         );
     }
     // Silhouettes identify combat roles even when colors are hard to distinguish.
-    if world.in_abyss {
+    if !world.enemies.is_empty() {
         use crate::combat::{Kind, Phase};
         for enemy in &world.enemies {
+            if !world.in_abyss && enemy.form.is_none() { continue; }
             let glyph: &[&str] = if enemy.tactics.phase == Phase::Recover {
                 &["...", "...", "###"]
             } else {
@@ -564,7 +579,7 @@ pub fn render(world: &World, assets: &Assets, canvas: &mut Canvas) {
                 }
             };
             let (x, y) = cam.project(enemy.x, enemy.z);
-            let height = if enemy.boss { 52. } else { 26. };
+            let height = if enemy.boss { 66. } else if enemy.form.is_some() { 46. } else { 26. };
             for (j, row) in glyph.iter().enumerate() {
                 for (i, c) in row.bytes().enumerate() {
                     if c == b'#' {
@@ -584,6 +599,7 @@ pub fn render(world: &World, assets: &Assets, canvas: &mut Canvas) {
         crate::atmosphere::draw(canvas, world, &cam);
     }
     highlights(canvas, world, &cam, assets, &stacks);
+    assets.cast.overlay(canvas, &cam, world);
 }
 
 // Roads and district centers are expressed in the same world space as the river.
@@ -799,7 +815,7 @@ fn draw_settlements<'a>(
     }
     place(-8., -18.4, &assets.village_well, 1.35);
     place(24., -18.2, &assets.market_stall, 1.35);
-    for (i, npc) in crate::systems::NPCS.iter().enumerate() {
+    for (i, npc) in crate::systems::NPCS.iter().take(assets.npcs.len()).enumerate() {
         let t = world.state.time_of_day;
         let p = world.npc_pos_at(npc, t);
         let delta = 0.002;
@@ -818,7 +834,6 @@ fn draw_settlements<'a>(
             sheet: &assets.npcs[i],
             direction,
             moving,
-            scale: 0.41,
             phase: i as f32 * 0.37,
         });
     }
@@ -870,7 +885,7 @@ fn place_character<'a>(
             sprite,
             layers: 1,
             spacing: 0.0,
-            scale: character.scale,
+            scale: 1.0,
             base_shade: 1.0,
         },
         0.0,

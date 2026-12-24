@@ -6,6 +6,7 @@
 mod assets;
 mod atmosphere;
 mod bridge;
+mod cast;
 mod combat;
 mod depth;
 mod dungeon;
@@ -87,6 +88,64 @@ impl GameEngine {
 
     pub fn attack(&mut self) {
         self.world.attack();
+    }
+
+    pub fn wildlife_json(&self) -> String {
+        let mut points = Vec::new();
+        if !self.world.in_abyss {
+            for (i, pos) in cast::DENS.iter().enumerate() {
+                points.push((cast::NAMES[i],pos.x,pos.y));
+            }
+            if self.world.deer_visible() {
+                points.push((cast::NAMES[3],cast::DEER.x,cast::DEER.y));
+            }
+        }
+        serde_json::json!(points).to_string()
+    }
+
+    pub fn character_list(&self) -> String {
+        let people: Vec<_> = systems::NPCS.iter().map(|n| {
+            (n.name, n.abyss_depth.map_or(0, |i| i + 1))
+        }).collect();
+        serde_json::json!({"people": people, "creatures": cast::NAMES}).to_string()
+    }
+
+    /// Disposable tour instance only. Never load this encounter into a saved game.
+    pub fn preview_character(&mut self, index: usize, monster: bool) -> bool {
+        let w = &mut self.world;
+        let pos = if monster {
+            if index >= cast::NAMES.len() || index / 4 != if w.in_abyss { w.depth + 1 } else { 0 } {
+                return false;
+            }
+            if index == 3 {
+                w.state.time_of_day = 0.875;
+                cast::DEER
+            } else if index < 3 {
+                let p = cast::DENS[index];
+                w.wild_cooldown[index] = 0.;
+                p
+            } else {
+                let p = math::Vec2::new(0., world::ABYSS_ALTAR_Z);
+                if index % 4 == 3 {
+                    w.spawn_boss();
+                } else {
+                    w.spawn_slime(p.x, p.y, false);
+                    let e = w.enemies.last_mut().unwrap();
+                    e.form = Some(index as u8);
+                    e.tactics.kind = [combat::Kind::Charger, combat::Kind::Shooter, combat::Kind::Guard][index % 4];
+                }
+                p
+            }
+        } else {
+            let Some(npc) = systems::NPCS.get(index).filter(|n| w.npc_on_map(n)) else { return false; };
+            w.npc_pos(npc)
+        };
+        let distance = if monster && index != 3 { 6. } else { 2.1 };
+        let (sin,cos) = w.cam_yaw.sin_cos();
+        w.player.pos = pos.add(math::Vec2::new(-distance * cos, distance * sin));
+        w.journal.facing = math::Vec2::new(cos, -sin);
+        self.draw();
+        true
     }
 
     pub fn lumi_trial() -> Self {
@@ -355,6 +414,7 @@ impl GameEngine {
     pub fn get_npcs_json(&self) -> String {
         let npcs: Vec<_> = systems::NPCS
             .iter()
+            .filter(|npc| self.world.npc_on_map(npc))
             .map(|npc| {
                 serde_json::json!({
                     "id": npc.id,
